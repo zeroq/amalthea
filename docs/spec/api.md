@@ -466,6 +466,10 @@ code paths that deliberately circumvent the service layer.
 - The link routes take `{"tags": <string | string[]>}` and return the owner's current tag set
   (**200**); both directions are idempotent. `observable/<id>/tag` is **org-scoped** (ADR-004),
   matching `observable_detail` — a cross-tenant id is the same **404**.
+- Alert tag link writes are audited as `alert.tags_added` / `alert.tags_removed` with non-secret tag
+  names in `details`. When the alert is linked to a case and the tag set actually changes, the same
+  transaction appends one `tags-changed` timeline event to that case. No-op writes add neither
+  audit nor timeline rows.
 
 ## Describe — `GET /api/v1/describe/{model}` (T2/Phase P1)
 

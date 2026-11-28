@@ -108,12 +108,9 @@ urlpatterns = [
         views.case_share_revoke,
         name="ui-case-share-revoke",
     ),
-    path(
-        "cases/<str:case_id>/attachment", views.case_attachment_list, name="ui-case-attachment-list"
-    ),
-    # The specific `upload` / `.../delete` routes are registered before the generic
-    # `attachment/<uuid:attachment_id>` ones so a literal segment can never be swallowed by a
-    # converter the way a later, broader pattern would swallow it.
+    # Attachment write/read routes stay explicit: the standalone list and detail pages were
+    # dead surface (the case-detail Attachments tab is the real reader), so only upload, delete
+    # and download remain.
     path(
         "cases/<str:case_id>/attachment/upload",
         views.case_attachment_upload,
@@ -128,11 +125,6 @@ urlpatterns = [
         "cases/<str:case_id>/attachment/<uuid:attachment_id>/download",
         views.case_attachment_download,
         name="ui-case-attachment-download",
-    ),
-    path(
-        "cases/<str:case_id>/attachment/<uuid:attachment_id>",
-        views.case_attachment_detail,
-        name="ui-case-attachment-detail",
     ),
     path(
         "cases/<str:case_id>/procedure",

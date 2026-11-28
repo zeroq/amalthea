@@ -271,7 +271,6 @@ _UI_WRITE_ONLY_ROUTES: set[str] = {
     "ui-case-attachment-upload",
     "ui-case-attachment-delete",
     "ui-case-attachment-download",
-    "ui-case-attachment-detail",
     "ui-case-procedure-create",
     "ui-case-procedures-create",
     "ui-case-page-create",

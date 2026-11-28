@@ -68,9 +68,7 @@ from .autonomy import (
 )
 from .case_artifacts import (
     case_attachment_delete,
-    case_attachment_detail,
     case_attachment_download,
-    case_attachment_list,
     case_attachment_upload,
     case_page_create,
     case_page_delete,
@@ -314,9 +312,7 @@ __all__ = [
     "case_alert_link",
     "case_apply_template",
     "case_attachment_delete",
-    "case_attachment_detail",
     "case_attachment_download",
-    "case_attachment_list",
     "case_attachment_upload",
     "case_bulk",
     "case_close",

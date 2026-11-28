@@ -582,7 +582,7 @@ class TestUIRouteEnumerationConformance:
         routes = _discover_tenant_read_routes()
         ui_route_names = {r[0] for r in routes if r[0].startswith("ui-")}
         # Core UI tenant routes that must be discovered (GET-capable read routes)
-        # Note: ui-case-attachment-download, ui-case-attachment-detail have view issues (500/405)
+        # Note: ui-case-attachment-download has a known harness skip below.
         # ui-case-tag-toggle is POST-only (toggle)
         expected_core = {
             "ui-dashboard",
@@ -592,7 +592,6 @@ class TestUIRouteEnumerationConformance:
             "ui-case-create",
             "ui-case-detail",
             "ui-case-tags",
-            "ui-case-attachment-list",
             "ui-case-share-list",
             "ui-case-export",
             "ui-observable-list",
@@ -634,11 +633,10 @@ class TestUIRouteEnumerationConformance:
         }
 
         # Routes with known issues that can't be tested generically (allow-listed with justification)
-        # ui-case-attachment-download: 500 due to view bug (UUID conversion)
-        # ui-case-attachment-detail: 405 - view only handles DELETE/POST
+        # ui-case-attachment-download: historical harness skip; the standalone detail route was
+        # removed because it only answered 405.
         skip_routes = {
             "ui-case-attachment-download",
-            "ui-case-attachment-detail",
         }
 
         # Admin/superAdmin-only pages: the harness's `user1` is an analyst, for whom the correct

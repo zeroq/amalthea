@@ -98,8 +98,8 @@ def test_every_ui_url_name_in_a_template_resolves() -> None:
 def _reverse_candidates(names: set[str], case: Case) -> list[tuple[str, dict[str, str]]]:
     """Every named ``ui-`` route reverse-able with no variables or with one seeded case.
 
-    Only names this test already knows about are swept — template-referenced names plus the two
-    B1 pages. Sweeping the *whole* resolver namespace would be brittle: it would fail on routes no
+    Only names this test already knows about are swept — template-referenced names plus the
+    explicit B1 page. Sweeping the *whole* resolver namespace would be brittle: it would fail on routes no
     template touches (and that are therefore outside this guard's contract). Routes that need
     another resource id (a task, a tag, an attachment) are skipped too; routes that are POST-only
     answer the live GET below with 405 and are skipped there.
@@ -134,11 +134,7 @@ def test_every_get_routable_ui_page_renders(browser: Client, case: Case) -> None
     # The B1 pages are reached from links/redirects, not always from a template tag, so they are
     # named explicitly as well as scanned. Include Python-only routes (N3) so unrouted/dead
     # redirect targets and no-template pages are exercised too.
-    names = (
-        _template_url_names()
-        | _python_only_ui_route_names()
-        | {"ui-case-tags", "ui-case-attachment-list"}
-    )
+    names = _template_url_names() | _python_only_ui_route_names() | {"ui-case-tags"}
 
     # SuperAdmin-only routes: these correctly return 404 for a regular analyst.
     superadmin_only = {
@@ -190,7 +186,7 @@ def test_every_get_routable_ui_page_renders(browser: Client, case: Case) -> None
         )
 
     # The pages B1 was about must actually be exercised, or this test passes vacuously.
-    for required in ("ui-case-tags", "ui-case-attachment-list", "ui-case-detail"):
+    for required in ("ui-case-tags", "ui-case-detail"):
         assert required in exercised, f"{required} was not exercised by the smoke test"
 
 

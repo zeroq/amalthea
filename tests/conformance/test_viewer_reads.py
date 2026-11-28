@@ -135,10 +135,10 @@ def test_a_viewer_can_export_a_case(viewer_browser: Client, org: Organisation) -
     assert b"Beaconing host" in response.content, "the export is a real serialisation"
 
 
-def test_a_viewer_can_list_attachments_and_reach_the_download(
+def test_a_viewer_can_read_attachments_on_the_case_tab_and_reach_the_download(
     viewer_browser: Client, analyst_browser: Client, org: Organisation
 ) -> None:
-    """The attachment list and download are reads the viewer keeps.
+    """Attachments remain viewer-readable in the case-detail tab after removing the dead page.
 
     The download route carries a `<uuid:attachment_id>` converter, so this also pins the delegation
     to the API view: asserting only on the status *class* would hide the 500 that a `UUID` reaching
@@ -147,10 +147,8 @@ def test_a_viewer_can_list_attachments_and_reach_the_download(
     case = _case(org)
     attachment = _attachment(case)
 
-    listing = viewer_browser.get(
-        reverse("ui-case-attachment-list", kwargs={"case_id": case.number})
-    )
-    assert listing.status_code == 200, "the attachment list is a read"
+    listing = viewer_browser.get(reverse("ui-case-detail", kwargs={"case_id": case.number}))
+    assert listing.status_code == 200, "the case detail is a read"
     assert "capture.pcap" in listing.content.decode()
 
     url = reverse(

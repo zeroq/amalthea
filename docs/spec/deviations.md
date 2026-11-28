@@ -286,10 +286,12 @@ Plan: `docs/planning/PLAN-2026-10-12-viewer-role-enforcement.md`. Verification:
   can (round-2 review **R2-I1**). Pre-existing and role-independent; a follow-up (`TODO §11.5`) rather
   than a blocker — the fix is a logging filter, and it belongs to the logging configuration, not to
   the role work.
-- **`ui-case-attachment-detail` is a dead route.** The UI view is `@require_GET` but delegates to the
-  API's `DELETE`-only `case_attachment_detail`, so a GET answers 405. It is not linked from any
-  template and is exercised only by the tenant-scoping route tables. Pre-existing; tracked as a
-  follow-up rather than fixed here (out of scope for the role work).
+- **`ui-case-attachment-detail` was a dead route.** The UI view was `@require_GET` but delegated to
+  the API's `DELETE`-only `case_attachment_detail`, so a GET answered 405. It was not linked from any
+  template and was exercised only by the tenant-scoping route tables. Closed 2026-11-28: the route
+  and view were removed along with the unreachable standalone `ui-case-attachment-list` page; the
+  case-detail Attachments tab remains the evidence surface. Typed URLs for those two names are no
+  longer available, but no in-app consumer used them.
 
 
 ## Wave 10.2 — UI Case Create (2026-10-13)

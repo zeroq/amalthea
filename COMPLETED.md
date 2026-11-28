@@ -2577,7 +2577,31 @@ historical plans and verification reports still cite the TODO IDs recorded here.
   `docs/verification/VERIFY-2026-11-28-section-7-delivery-standards.md`.
 - Implementation commit: `d79ee587`.
 
+### §Open items without open questions — alert tags and orphaned attachment routes
+- Implemented 2026-11-28. Plan:
+  `docs/planning/PLAN-2026-11-28-non-question-open-items.md`.
+- **14.4** closed as moot: the global tag catalog decision in
+  `PLAN-2026-11-24-alert-tag-picker-parity.md` already settled picker scope.
+- **14.6** alert tag writes now use `alerts.tagging.add_alert_tags` /
+  `remove_alert_tags`: UI and API mutations share one transaction with an alert-targeted
+  `AuditLog` row and, for linked alerts with real changes, one case `tags-changed` timeline event.
+  No-op writes add neither audit nor timeline rows.
+- **14.7** stale plan reference corrected; supported `/api/v1/alert/<id>/tag` observability contract
+  documented; UI/API audit, linked/unlinked ledger and failure-mode probes added. `/tag/add`
+  documentation remains deferred with §14.8.
+- **Orphaned routes** removed: `ui-case-attachment-list` and `ui-case-attachment-detail` URLs,
+  views, exports and the standalone template are gone. Case-detail Attachments tab remains the
+  viewer-readable evidence surface; deviation updated with the typed-URL compatibility note.
+- Evidence: focused suite **114 passed in 119.74s** plus tenant route suite **15 passed in 108.65s**;
+  R11 probes patch out the audit write and ledger call and assert the real behavior disappears.
+  Final user-run full suite **4530 passed, 3 skipped, 15 warnings, 2 subtests passed in 708.44s**.
+  Overall verification:
+  `docs/verification/VERIFY-2026-11-28-non-question-open-items.md`.
+- Implementation commit pending.
+
 ### Stale priority rows removed
 - §10.1 role-scoped user management (record already in the 2026-10-20 COMPLETED entry), §12.1-fu1,
   §12.4, §6.13, §10.9, §10.11, §12.9, §22, §23, §24, and §25. §10.12-fu3 and §14 subitems were closed
   individually.
+- 2026-11-28 cleanup: stale priority rows for §10.12-fu1/fu2/fu4, §13 and orphaned attachment routes
+  were removed after their detailed entries/check boxes were confirmed closed.

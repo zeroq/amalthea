@@ -11,7 +11,7 @@ from django.core.files.storage import default_storage
 from django.db import transaction
 from django.db.models import Max
 from django.http import Http404, HttpRequest, HttpResponse
-from django.shortcuts import get_object_or_404, render
+from django.shortcuts import get_object_or_404
 from django.views.decorators.http import require_GET, require_POST
 
 from cases.models import (
@@ -30,7 +30,6 @@ from realtime.publisher import publish_case_event
 from .common import (
     MAX_BULK_PROCEDURES,
     _api_error_detail,
-    _base_context,
     _case_detail_redirect,
     not_viewer,
 )
@@ -138,19 +137,6 @@ def case_page_delete(request: HttpRequest, case_id: str, page_id: str) -> HttpRe
     return _case_detail_redirect(request, case.number)
 
 
-@login_required
-@require_GET
-def case_attachment_list(request: HttpRequest, case_id: str) -> HttpResponse:
-    case = resolve_case(request.user, case_id, write=False)
-    if case is None:
-        raise Http404()
-    return render(
-        request,
-        "ui/case_attachments.html",
-        _base_context(request, case=case, attachments=case.attachments.all()),
-    )
-
-
 @not_viewer
 @login_required
 @require_POST
@@ -207,18 +193,6 @@ def case_attachment_delete(request: HttpRequest, case_id: str, attachment_id: st
     default_storage.delete(path)
     messages.success(request, f"Deleted attachment '{name}'.")
     return _case_detail_redirect(request, case.number)
-
-
-@login_required
-@require_GET
-def case_attachment_detail(request: HttpRequest, case_id: str, attachment_id: str) -> HttpResponse:
-    """Attachment detail (download or delete)."""
-    from cases.views import case_attachment_detail as api_view
-
-    case = resolve_case(request.user, case_id, write=False)
-    if case is None:
-        raise Http404()
-    return api_view(request, case_id=case_id, attachment_id=attachment_id)
 
 
 @not_viewer

@@ -1,11 +1,10 @@
 # TODO — Amalthea
 
 Open work only. Shipped work and closed-item history live in [`COMPLETED.md`](./COMPLETED.md).
-Last updated: 2026-11-26 — closed §12.3-fu1 into [`COMPLETED.md`](./COMPLETED.md) after the user accepted
-deviations W63-16 and W63-17. The latest full-suite log (`/tmp/amalthea-full-pytest.log`) is green:
-**4441 passed, 3 skipped, 15 warnings, 2 subtests passed in 1508.09s**. The dashboard layout regression
-introduced by `235bc004` was repaired and verified with targeted UI suites. Static gates, hooks and secret
-scans pass. The priority table below is the source of truth for open work.
+Last updated: 2026-11-28 — closed §7, §14.4/14.6/14.7 and the orphaned attachment routes; stale
+closed rows removed from the priority table. Latest user-run full suite is green: **4530 passed, 3
+skipped, 15 warnings, 2 subtests passed in 708.44s**.
+The priority table below is the source of truth for open work.
 
 ---
 
@@ -19,11 +18,8 @@ to its narrow follow-up on 2026-11-13 (see `COMPLETED.md`).
 |----------|------|-------------|--------|
 | **1** | **S3 + S5 (+ M3 residual)** | **S3** per-account lockout on the API login + stop trusting client `XFF`. **S5** attachment aggregate caps + extension-from-content-type. M3 shipped; residual same-org cleartext secrets. | **Medium (security)** |
 | **2** | **§8.5 — Mutation coverage scope** | Mutation coverage scope remains undefined. §7.4 Tailwind split closed 2026-11-28; `§11.4-L1/I1` closed 2026-11-27. | **None** — engineering hygiene. |
-| **3** | **§10.12-fu1 / fu2 / fu4 — Token follow-ups** | Postgres reap race (Medium), prefix/throttle collision, test gaps. `fu3` (admin paused-state display) is complete. | **Low–Medium.** |
-| **4** | **§14.3 / 14.4 / 14.6 / 14.7 / 14.8 / 14.12 — Alert tag follow-ups** | Parity, update-vs-delete scope decision, query cleanup, tag-swap-file purge, and remaining polish. `14.1`, `14.2`, `14.9`–`14.11` are complete. | **Low.** |
-| **5** | **§16.6 — Empty-payload edge** | `{}` renders instead of "No raw data yet." | **Low.** |
-| **6** | **Orphaned routes** | `ui-case-attachment-list` (+ dead template) and `ui-case-attachment-detail` (405) are URL-only. | **Low** — dead surface. |
-| **7** | **§13 — Oversized-module maintainability backlog** | 20 candidates after the `ui/views.py` split; P0 (`13.1`), `13.2`, `13.3`, and `13.21` are complete. Actionable P2 implementations `13.4`–`13.10` and `13.12` are complete with green user-owned full `pytest`; `13.11` decided not to split (`query/engine.py` is cohesive and not growing). P3 is closed: `13.15` was triggered by correlation growth and implemented; `13.13`, `13.14`, and `13.16`–`13.20` were reviewed and closed as no-action because their triggers were not met. Final user-owned full `pytest` after all §13 changes is green: 4464 passed, 3 skipped, 15 warnings, 2 subtests passed. | **None** — hygiene. |
+| **3** | **§14.3 / 14.8 / 14.12 — Alert tag follow-ups** | Idempotency contract, fate of `/alert/{id}/tag/add`, and historical `.swp` blob purge remain. `14.1`, `14.2`, `14.4`, `14.6`, `14.7`, `14.9`–`14.11` are complete. | **Low.** |
+| **4** | **§16.6 — Empty-payload edge** | `{}` renders instead of "No raw data yet." | **Low.** |
 ---
 
 ## 3. Open decisions
@@ -396,18 +392,16 @@ Closed follow-ups `14.1`, `14.2`, and `14.9`–`14.11` are recorded in `COMPLETE
   returns 400 for an existing name. Choose one contract: return 201/the alert's tag set unchanged
   (true idempotency, matching `alert_tag_link`), or document the 400 as intentional. Add a test pinning
   the decision.
-- [ ] **14.4 — Scope the picker to the alert's organisation, not the caller's.**
-  This item is MOOT under the approved Q1 decision: the Tag catalog is global (no owner_org column),
-  and the picker mirrors case detail exactly. See PLAN-2026-11-24-alert-tag-picker-parity.md §12.
-- [ ] **14.6 — Give alert-tag writes case-tag parity.** `ui/views/alerts.py:487-510` writes
-  `AlertTagLink` directly: no `AuditLog`, no ledger entry when the alert is linked to a case, and no
-  WebSocket frame. Route through a shared service (or add the audit/ledger/broadcast explicitly) so the
-  alert and case tag flows behave the same and the Audit tab is truthful.
-- [ ] **14.7 — Restore the plan/reference and broaden the tests.** §12.14 points at
-  `docs/planning/PLAN-2026-11-04-alert-tag-management.md`, which does not exist; `/alert/{id}/tag/add`
-  is also absent from `docs/spec/api.md`. Write or restore the plan (or correct the reference), document
-  the endpoint and its idempotency contract, and extend coverage beyond the P1 regressions: alert-detail
-  available/current tag filtering, the modal's 400/404 paths, tenant scoping, and idempotency.
+- [x] **14.4 — Scope the picker to the alert's organisation, not the caller's.** Closed 2026-11-28 as
+  MOOT under the approved Q1 decision: the Tag catalog is global (no owner_org column), and the
+  picker mirrors case detail exactly. See PLAN-2026-11-24-alert-tag-picker-parity.md §12.
+- [x] **14.6 — Give alert-tag writes case-tag parity.** Closed 2026-11-28: UI and API tag writes now
+  go through `alerts.tagging`, which writes alert-targeted `AuditLog` rows and one linked-case
+  `tags-changed` ledger event per real tag-set change. No-op writes stay silent.
+- [x] **14.7 — Restore the plan/reference and broaden the tests.** Closed 2026-11-28: stale plan
+  reference corrected to `PLAN-2026-11-24-alert-tag-picker-parity.md`; supported `/alert/<id>/tag`
+  observability contract documented in `docs/spec/api.md`; UI/API audit, ledger, unlinked-alert and
+  failure-mode probes added. `/tag/add` documentation remains deferred with §14.8.
 - [ ] **14.8 — Decide the fate of the redundant `/alert/{id}/tag/add` endpoint.** The route
   (`alerts/urls.py:28`) is undocumented, unused by the UI (which posts to the UI view), and duplicates
   the existing POST-on-`/tag` semantics. Prefer removing it unless a consumer needs the explicit
@@ -417,8 +411,9 @@ Closed follow-ups `14.1`, `14.2`, and `14.9`–`14.11` are recorded in `COMPLETE
 ### P3 — polish and housekeeping
 
 - [ ] **14.12 — Purge the historical editor swap file.** `*.swp` is committed in `.gitignore`
-  (`8fb33229`) and no swap files are tracked, but a `.swp` blob remains in git history; purge it per
-  `SECURITY.md` before the repository is mirrored or copied.
+  (`8fb33229`) and no swap files are tracked, but a `.swp` blob (`a54d3f2c…`) remains in git history.
+  Purging rewrites 72+ commits on public `main`; requires explicit maintainer/user approval and
+  coordination before following `SECURITY.md`.
 
 ---
 
