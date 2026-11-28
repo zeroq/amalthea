@@ -21,6 +21,7 @@ from alerts.escalation import (
     resolve_alert_status,
 )
 from alerts.models import Alert, AlertStatus, AlertTagLink
+from alerts.tagging import add_alert_tags, remove_alert_tags
 from cases.correlation import (
     SIMILAR_CLOSED_ALERTS_LIMIT,
     alerts_similar_to_alert,
@@ -715,33 +716,14 @@ def alert_tag_add(request: HttpRequest, alert_id: str) -> HttpResponse:
         messages.error(request, "Please select or type at least one tag.")
         return redirect("ui-alert-detail", alert_id=alert.id)
 
-    with transaction.atomic():
-        # Resolve existing tags by name (get_or_create) and collect their IDs
-        tag_id_map: dict[str, int] = {}
-        for tag_name in all_new_tag_names:
-            tag, _created = Tag.objects.get_or_create(
-                name=tag_name, defaults={"colour": "", "description": ""}
-            )
-            tag_id_map[tag_name] = tag.id
+    added = add_alert_tags(
+        alert=alert,
+        names=all_new_tag_names,
+        actor=request.user,
+        ip=request.META.get("REMOTE_ADDR"),
+    )
 
-        # Collect all tag IDs that will be on the alert (already-linked + newly resolved)
-        existing_tag_ids_on_alert = set(
-            AlertTagLink.objects.filter(alert=alert).values_list("tag_id", flat=True)
-        )
-        all_tag_ids = set(existing_tag_ids_on_alert)
-
-        # Add newly resolved tag IDs
-        all_tag_ids.update(tag_id_map.values())
-
-        # Link any tags not already on the alert
-        tags_to_link = list(
-            Tag.objects.filter(id__in=all_tag_ids).exclude(id__in=existing_tag_ids_on_alert)
-        )
-        AlertTagLink.objects.bulk_create(
-            [AlertTagLink(alert=alert, tag=tag) for tag in tags_to_link]
-        )
-
-    messages.success(request, f"Added {len(tags_to_link)} new tag(s) to alert.")
+    messages.success(request, f"Added {len(added)} new tag(s) to alert.")
     return redirect("ui-alert-detail", alert_id=alert_id)
 
 
@@ -764,10 +746,14 @@ def alert_tag_remove(request: HttpRequest, alert_id: str) -> HttpResponse:
         messages.error(request, "No tag specified.")
         return redirect("ui-alert-detail", alert_id=alert.id)
 
-    # Remove the AlertTagLink for this tag on this alert
-    deleted, _ = AlertTagLink.objects.filter(alert=alert, tag__name=tag_name).delete()
+    removed = remove_alert_tags(
+        alert=alert,
+        names=[tag_name],
+        actor=request.user,
+        ip=request.META.get("REMOTE_ADDR"),
+    )
 
-    if deleted:
+    if removed:
         messages.success(request, f"Removed tag {tag_name} from alert.")
     else:
         messages.error(request, f"Tag {tag_name} not found on this alert.")

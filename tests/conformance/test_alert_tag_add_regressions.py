@@ -17,8 +17,8 @@ from django.urls import reverse
 from rest_framework.test import APIClient
 
 from alerts.models import Alert, AlertStatus, AlertTagLink
-from cases.models import Case, CaseStatus, Tag
-from identity.models import Organisation, User
+from cases.models import Case, CaseStatus, Tag, TimelineEvent
+from identity.models import AuditLog, Organisation, User
 from ui.pagination import PICKER_PAGE_SIZE
 
 
@@ -238,3 +238,119 @@ def test_legacy_uuid_field_ignored_rejected(client, alert):
     assert response.url == reverse("ui-alert-detail", kwargs={"alert_id": alert.id})
     # No tags should be added since existing_tag_ids are ignored and new_tag_names is empty
     assert AlertTagLink.objects.filter(alert=alert).count() == 0  # alert had none initially
+
+
+# ── §14.6 — alert-tag observability parity ─────────────────────────────
+
+
+def _link_alert_to_case(alert: Alert, org: Organisation) -> Case:
+    case_status = CaseStatus.objects.get_or_create(
+        value="New", defaults={"stage": "New", "order": 0}
+    )[0]
+    case = Case.objects.create(title="Observability Case", status=case_status, owner_org=org)
+    alert.case = case
+    alert.save(update_fields=["case"])
+    return case
+
+
+def test_ui_tag_add_is_audited_and_emits_one_linked_case_event(client, alert, org):
+    case = _link_alert_to_case(alert, org)
+
+    response = client.post(_tag_add_url(alert), {"new_tags": "audit-one"})
+
+    assert response.status_code == 302
+    audit = AuditLog.objects.get(
+        action="alert.tags_added", target_type="Alert", target_id=str(alert.id)
+    )
+    assert audit.target_org == org
+    assert audit.details == {"added": ["audit-one"], "removed": [], "tags": ["audit-one"]}
+    event = case.timeline_events.get(kind="tags-changed")
+    assert event.metadata["alert"] == str(alert.id)
+    assert event.metadata["added"] == ["audit-one"]
+
+
+def test_ui_tag_remove_is_audited_and_emits_one_linked_case_event(client, alert, org):
+    case = _link_alert_to_case(alert, org)
+    tag = Tag.objects.create(name="remove-me")
+    AlertTagLink.objects.create(alert=alert, tag=tag)
+
+    response = client.post(
+        reverse("ui-alert-tag-remove", kwargs={"alert_id": alert.id}), {"tag": "remove-me"}
+    )
+
+    assert response.status_code == 302
+    audit = AuditLog.objects.get(
+        action="alert.tags_removed", target_type="Alert", target_id=str(alert.id)
+    )
+    assert audit.details == {"added": [], "removed": ["remove-me"], "tags": []}
+    event = case.timeline_events.get(kind="tags-changed")
+    assert event.metadata["removed"] == ["remove-me"]
+    assert event.metadata["tags"] == []
+
+
+def test_unlinked_alert_tag_add_is_audited_without_case_event(client, alert):
+    response = client.post(_tag_add_url(alert), {"new_tags": "unlinked-audit"})
+
+    assert response.status_code == 302
+    assert AuditLog.objects.filter(
+        action="alert.tags_added", target_type="Alert", target_id=str(alert.id)
+    ).exists()
+    assert not TimelineEvent.objects.filter(kind="tags-changed").exists()
+
+
+def test_api_tag_endpoints_share_alert_observability(api, alert):
+    link_url = reverse("alert-tag-link", kwargs={"alert_id": str(alert.id)})
+
+    created = api.post(link_url, {"tags": ["api-audit"]}, format="json")
+    assert created.status_code == 200
+    assert AuditLog.objects.filter(
+        action="alert.tags_added", target_type="Alert", target_id=str(alert.id)
+    ).exists()
+
+    deleted = api.delete(link_url, {"tags": ["api-audit"]}, format="json")
+    assert deleted.status_code == 200
+    assert AuditLog.objects.filter(
+        action="alert.tags_removed", target_type="Alert", target_id=str(alert.id)
+    ).exists()
+
+
+def test_api_tag_add_is_audited(api, alert):
+    response = api.post(
+        reverse("alert-tag-add", kwargs={"alert_id": str(alert.id)}),
+        {"tags": ["dedicated-api-audit"]},
+        format="json",
+    )
+
+    assert response.status_code == 201
+    audit = AuditLog.objects.get(
+        action="alert.tags_added", target_type="Alert", target_id=str(alert.id)
+    )
+    assert audit.details["added"] == ["dedicated-api-audit"]
+
+
+# ── R11 failure-mode probes ────────────────────────────────────────────
+
+
+def test_failure_mode_probe_without_audit_write(client, alert, monkeypatch):
+    """If the service audit write is removed, the real audit assertion has nothing to find."""
+    monkeypatch.setattr("alerts.tagging.AuditLog.objects.create", lambda **_kwargs: None)
+
+    response = client.post(_tag_add_url(alert), {"new_tags": "probe-no-audit"})
+
+    assert response.status_code == 302
+    assert AlertTagLink.objects.filter(alert=alert, tag__name="probe-no-audit").exists()
+    assert not AuditLog.objects.filter(
+        action="alert.tags_added", target_type="Alert", target_id=str(alert.id)
+    ).exists()
+
+
+def test_failure_mode_probe_without_case_event(client, alert, org, monkeypatch):
+    """If the service ledger call is removed, the linked-case assertion has no event."""
+    case = _link_alert_to_case(alert, org)
+    monkeypatch.setattr("alerts.tagging.append_timeline_event", lambda *_args, **_kwargs: None)
+
+    response = client.post(_tag_add_url(alert), {"new_tags": "probe-no-event"})
+
+    assert response.status_code == 302
+    assert AlertTagLink.objects.filter(alert=alert, tag__name="probe-no-event").exists()
+    assert not case.timeline_events.filter(kind="tags-changed").exists()

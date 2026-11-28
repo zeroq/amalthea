@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 from django.test import Client, RequestFactory, override_settings
-from django.urls import reverse
+from django.urls import get_resolver, reverse
 
 from cases.models import Attachment, Case, CaseStatus, CaseTemplate
 from core.enums import VIEWER_ROLE
@@ -150,11 +150,18 @@ def test_attachment_delete_redirects_to_case_detail(browser: Client, case: Case)
     assert response.url == reverse("ui-case-detail", kwargs={"case_id": case.number})
 
 
-def test_standalone_attachment_list_still_works(browser: Client, case: Case) -> None:
-    """The standalone ui-case-attachment-list route/page still works."""
-    url = reverse("ui-case-attachment-list", kwargs={"case_id": case.number})
-    response = browser.get(url)
+def test_orphaned_attachment_routes_are_removed() -> None:
+    """The standalone list and broken detail routes are no longer reversible."""
+    names = set(get_resolver().reverse_dict)
+    assert "ui-case-attachment-list" not in names
+    assert "ui-case-attachment-detail" not in names
+
+
+def test_case_detail_attachment_tab_renders(browser: Client, case: Case) -> None:
+    """Viewer/analyst evidence stays reachable through the real case-detail tab."""
+    response = browser.get(reverse("ui-case-detail", kwargs={"case_id": case.number}))
     assert response.status_code == 200
+    assert b'id="panel-attachments"' in response.content
 
 
 # --------------------------------------------------------------------------

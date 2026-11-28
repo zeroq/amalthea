@@ -2,15 +2,13 @@
 
 from __future__ import annotations
 
-from django.db import transaction
 from rest_framework import status
 from rest_framework.decorators import api_view, renderer_classes
 from rest_framework.renderers import JSONRenderer
 from rest_framework.request import Request
 from rest_framework.response import Response
 
-from alerts.models import AlertTagLink
-from cases.models import Tag
+from alerts.tagging import add_alert_tags, remove_alert_tags
 from cases.tagging import tag_names_from_payload
 from core.serializers import tag_json
 
@@ -40,18 +38,16 @@ def alert_tag_link(request: Request, alert_id: str) -> Response:
     names = _requested_tags(request)
     if isinstance(names, Response):
         return names
+    ip = request.META.get("REMOTE_ADDR")
     if request.method == "DELETE":
-        AlertTagLink.objects.filter(alert=alert, tag__name__in=names).delete()
+        remove_alert_tags(alert=alert, names=names, actor=request.user, ip=ip)
     else:
-        for name in names:
-            tag, _created = Tag.objects.get_or_create(name=name)
-            AlertTagLink.objects.get_or_create(alert=alert, tag=tag)
+        add_alert_tags(alert=alert, names=names, actor=request.user, ip=ip)
     return Response([tag_json(tag) for tag in alert.tags.order_by("name")])
 
 
 @api_view(["POST"])
 @renderer_classes([JSONRenderer])
-@transaction.atomic
 def alert_tag_add(request: Request, alert_id: str) -> Response:
     """POST /api/v1/alert/{alertId}/tag/add — attach existing tags to an alert (201).
 
@@ -91,19 +87,18 @@ def alert_tag_add(request: Request, alert_id: str) -> Response:
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-    # Validate and create each tag
-    for name in names:
-        if not name:
-            return Response(
-                {"type": "BadRequest", "message": "Empty tag name"},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        tag, _ = Tag.objects.get_or_create(name=name, defaults={"colour": "", "description": ""})
+    if any(not name for name in names):
+        return Response(
+            {"type": "BadRequest", "message": "Empty tag name"},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
 
-    # Attach the tags to the alert
-    for name in names:
-        tag = Tag.objects.get(name=name)
-        AlertTagLink.objects.create(alert=alert, tag=tag)
+    add_alert_tags(
+        alert=alert,
+        names=names,
+        actor=request.user,
+        ip=request.META.get("REMOTE_ADDR"),
+    )
 
     # Return updated tag set (existing + new)
     return Response([tag_json(tag) for tag in alert.tags.order_by("name")], status=201)
