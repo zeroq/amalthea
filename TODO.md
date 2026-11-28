@@ -1,9 +1,10 @@
 # TODO — Amalthea
 
 Open work only. Shipped work and closed-item history live in [`COMPLETED.md`](./COMPLETED.md).
-Last updated: 2026-11-28 — completed history purged from this file; deferred follow-ups recorded as
-open items. Latest user-run full suite: **4530 passed, 3 skipped, 15 warnings, 2 subtests passed in
-708.44s**. The priority table below is the source of truth for open work.
+Last updated: 2026-11-28 — closed the Postgres token reap race harness; deferred follow-ups remain
+open. Latest user-run full suite: **4533 passed, 6 skipped, 15 warnings, 2 subtests passed in
+704.44s**. Targeted verification: SQLite **58 passed, 3 skipped** and Postgres harness **3 passed**.
+The priority table below is the source of truth for open work.
 
 ---
 
@@ -18,7 +19,7 @@ hygiene.
 | **2** | **§8.5 — Mutation coverage scope** | Mutation tool, contracts and acceptance bar are undefined. | **None** — engineering hygiene. |
 | **3** | **§14.3 / 14.8 / 14.12 — Alert tag follow-ups** | Idempotency contract, fate of `/alert/{id}/tag/add`, and approval-gated `.swp` history purge. | **Low.** |
 | **4** | **§16.6 — Empty-payload edge** | `{}` renders instead of “No raw data yet.” | **Low.** |
-| **5** | **Deferred follow-ups** | Postgres token-reap harness and fuzzy-similarity timing/config decisions. | **Low.** |
+| **5** | **Fuzzy-similarity deferrals** | Postgres timing/async computation and per-source list-sort configuration. | **Low.** |
 | **6** | **§26 — RDAP enrichment script** | Backlog blocked on Q1–Q5 confirmation. | **Low.** |
 
 ---
@@ -40,13 +41,6 @@ hygiene.
 - [ ] **8.5 — Extend mutation coverage to the remaining contract assertions.** `Low` — Postponed
   2026-11-23: scope is not clearly defined (which mutation tool, which contracts, what acceptance
   bar). Revisit only with a concrete contract-assertion gap or mutation-testing target.
-
-## §10.12 — Token follow-up residue
-
-- [ ] **10.12-fu1-residual — Postgres concurrency harness for the last-token reap race.** The code
-  fix shipped (`_lock_source()` serialises create/delete on the parent feed row), but SQLite cannot
-  exercise `select_for_update()`. Add a real Postgres harness that races token creation against feed
-  deletion and proves no token is silently lost and no FK violation leaks to the caller.
 
 ## §12.12 — Fuzzy-similarity deferrals
 

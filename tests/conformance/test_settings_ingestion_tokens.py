@@ -871,6 +871,62 @@ class TestTokenSourceLocking:
         assert lock.call_count == 1
         assert captured == [True]
 
+    def test_create_handles_a_source_missing_at_lock(self, db: None) -> None:
+        """SQLite smoke for the Postgres delete-wins repair path."""
+        org = _mk_org("Org1")
+        admin = _mk_user("admin", org, role="admin")
+        client = _ui_client(admin)
+        source = _mk_source(slug="race-reap-src", name="race-reap-src", organisation=org)
+        calls = 0
+        real_lock = _lock_source
+
+        def missing_then_real(src: IngestionSource) -> IngestionSource:
+            nonlocal calls
+            calls += 1
+            if calls == 1:
+                raise IngestionSource.DoesNotExist
+            return real_lock(src)
+
+        with mock.patch("ui.views.ingestion_tokens._lock_source", side_effect=missing_then_real):
+            resp = _create_token_via_ui(client, source=source, name="prod")
+
+        assert resp.status_code == 200
+        assert calls == 2
+        assert IngestionToken.objects.filter(name="prod", source=source).exists()
+
+    def test_failure_mode_without_reprovision_raises(self, db: None) -> None:
+        """R11: disabling the re-provision branch makes the stale-source guard fail."""
+        org = _mk_org("Org1")
+        admin = _mk_user("admin", org, role="admin")
+        client = _ui_client(admin)
+        source = _mk_source(slug="race-fail-src", name="race-fail-src", organisation=org)
+        calls = 0
+        goc_calls = 0
+        real_get_or_create = IngestionSource.objects.get_or_create
+
+        def reap_then_raise(src: IngestionSource) -> IngestionSource:
+            nonlocal calls
+            calls += 1
+            IngestionSource.objects.filter(pk=src.pk).delete()
+            raise IngestionSource.DoesNotExist
+
+        def disable_reprovision(*args, **kwargs):
+            nonlocal goc_calls
+            goc_calls += 1
+            if goc_calls > 1:
+                raise RuntimeError("re-provision disabled")
+            return real_get_or_create(*args, **kwargs)
+
+        with (
+            mock.patch("ui.views.ingestion_tokens._lock_source", side_effect=reap_then_raise),
+            mock.patch.object(IngestionSource.objects, "get_or_create", disable_reprovision),
+            pytest.raises(RuntimeError, match="re-provision disabled"),
+        ):
+            _create_token_via_ui(client, source=source, name="prod")
+
+        assert calls == 1
+        assert goc_calls == 2
+
 
 class TestSourceDetailTokenStatus:
     """§10a regression — the source page's token table shows all three states, not just Active/Revoked."""

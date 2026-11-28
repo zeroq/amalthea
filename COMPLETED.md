@@ -2629,3 +2629,19 @@ historical plans and verification reports still cite the TODO IDs recorded here.
   individually.
 - 2026-11-28 cleanup: stale priority rows for §10.12-fu1/fu2/fu4, §13 and orphaned attachment routes
   were removed after their detailed entries/check boxes were confirmed closed.
+
+### §10.12-fu1-residual — Postgres token reap race harness
+- Closed 2026-11-28. Plan: `docs/planning/PLAN-2026-11-28-pg-token-reap-race-harness.md`.
+  Verification: `docs/verification/VERIFY-2026-11-28-pg-token-reap-race-harness.md`.
+- Added `tests/conformance/test_ingestion_token_concurrency_pg.py` with real Postgres races for
+  create-wins and delete-wins ordering. The harness uses event coordination, `pg_stat_activity`
+  lock-wait checks, separate thread-local connections, and strict failure-mode mutation coverage.
+- `settings_token_create()` now handles `IngestionSource.DoesNotExist` from `_lock_source()` by
+  re-provisioning the validated source and retrying under a fresh lock; exhaustion has a dedicated
+  message. `_lock_source()` semantics are unchanged.
+- Evidence: SQLite targeted suite **58 passed, 3 skipped in 65.56s**; Postgres harness **3 passed, 1
+  warning in 54.88s** using `.env` credentials with `POSTGRES_TEST_DB_NAME="$POSTGRES_TEST_NAME"`
+  and `--reuse-db` for the remote `pg_hba.conf` restriction. `make check`, ruff, `git diff --check`
+  and secret scan clean. Final user-run full suite **4533 passed, 6 skipped, 15 warnings, 2 subtests
+  passed in 704.44s**.
+- Implementation commit pending.
