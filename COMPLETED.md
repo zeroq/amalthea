@@ -2644,4 +2644,4 @@ historical plans and verification reports still cite the TODO IDs recorded here.
   and `--reuse-db` for the remote `pg_hba.conf` restriction. `make check`, ruff, `git diff --check`
   and secret scan clean. Final user-run full suite **4533 passed, 6 skipped, 15 warnings, 2 subtests
   passed in 704.44s**.
-- Implementation commit pending.
+- Implementation commit: `038f1360`.
