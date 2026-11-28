@@ -86,7 +86,7 @@ Status: Pass. Final full suite is green.
 | Plan | planner | Pass | Scope limited to decision-free items; destructive and ambiguous work excluded. |
 | Implementation | planner | Pass | No schema/API-shape changes; tag writes remain in one transaction with audit/ledger. Residual: alert-tag audit rows target `Alert`, not `Case`, so the case Audit tab does not show them; the linked-case ledger event does. |
 | Verification | planner | Pass | Focused and tenant suites green; R11 probes demonstrate both observability failure modes. |
-| Handoff | planner | Pass | Static gates clean and user-run full suite green; commit pending. |
+| Handoff | planner | Pass | Static gates clean, user-run full suite green; implementation commit `b762bb84`. |
 
 ## Failure claims
 

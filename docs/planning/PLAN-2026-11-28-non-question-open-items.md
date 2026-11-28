@@ -165,4 +165,4 @@ Static gates: `make check`, `git diff --check`, secret scan clean.
 | Plan | planner | Pass | Scope limited to decision-free items; destructive and ambiguous work excluded. |
 | Implementation | planner | Pass | No schema/API-shape changes; tag writes remain in one transaction with audit/ledger. Residual: alert-tag audit rows target `Alert`, not `Case`; the linked-case ledger event carries the case-side signal. |
 | Verification | planner | Pass | Focused suite 114 passed, tenant route suite 15 passed, static gates clean; R11 probes demonstrate both observability failure modes. |
-| Handoff | planner | Pass | User-run full suite green; commit pending. |
+| Handoff | planner | Pass | User-run full suite green; implementation commit `b762bb84`. |
