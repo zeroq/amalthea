@@ -262,6 +262,24 @@ def settings_token_create(request: HttpRequest) -> HttpResponse:
                 continue
             messages.error(request, "Could not generate a unique token. Please try again.")
             return redirect("ui-settings-sources")
+        except IngestionSource.DoesNotExist:
+            # Concurrent last-token delete reaped the feed between our get_or_create and
+            # select_for_update. Re-provision the source from the already-validated
+            # org/source_name/source_slug and retry token creation under a fresh lock,
+            # within the existing bounded retry flow.
+            source, source_created = IngestionSource.objects.get_or_create(
+                organisation=organisation,
+                slug=source_slug,
+                defaults={"name": source_name},
+            )
+            if source_created:
+                from identity.audit import record_ingestion_source_created
+
+                record_ingestion_source_created(request, actor=request.user, source=source)
+            if attempt < max_retries - 1:
+                continue
+            messages.error(request, "The feed changed during token creation. Please try again.")
+            return redirect("ui-settings-sources")
         else:
             break
 
