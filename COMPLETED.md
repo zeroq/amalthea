@@ -2597,7 +2597,7 @@ historical plans and verification reports still cite the TODO IDs recorded here.
   Final user-run full suite **4530 passed, 3 skipped, 15 warnings, 2 subtests passed in 708.44s**.
   Overall verification:
   `docs/verification/VERIFY-2026-11-28-non-question-open-items.md`.
-- Implementation commit pending.
+- Implementation commit: `b762bb84`.
 
 ### Stale priority rows removed
 - §10.1 role-scoped user management (record already in the 2026-10-20 COMPLETED entry), §12.1-fu1,

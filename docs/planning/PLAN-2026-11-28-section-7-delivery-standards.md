@@ -83,7 +83,7 @@ requirement, not merely a statement of intent.
 | C2 | `docs/verification/VERIFY-2026-11-28-section-7-delivery-standards.md` | AC8 |
 | C3 | `TODO.md`, `COMPLETED.md` | AC8 |
 
-**Acceptance criteria:** all §7 items checked; COMPLETED records commit pending; verification report
+**Acceptance criteria:** all §7 items checked; COMPLETED records implementation commit `d79ee587`; verification report
 lists each AC as Met with failure-mode evidence.
 
 ## 7. Security

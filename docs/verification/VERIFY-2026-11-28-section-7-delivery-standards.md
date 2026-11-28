@@ -83,7 +83,7 @@ Status: Pass. Final full suite is green.
 ### AC8 — closeout records
 - **Status:** Met
 - **Evidence:** all five §7 TODO items are checked with notes; `COMPLETED.md` has a §7 entry with
-  commit pending; this report records AC1–AC7 and the domain-expert gate.
+  implementation commit `d79ee587`; this report records AC1–AC7 and the domain-expert gate.
 - **Failure-mode demonstration:** the guard’s `AGENTS_REQUIRED` / `DELIVERY_REQUIRED` needles cover
   the rules that closeout claims to enforce; removing any rule fails the guard.
 
