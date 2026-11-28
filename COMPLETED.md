@@ -2621,7 +2621,7 @@ historical plans and verification reports still cite the TODO IDs recorded here.
   cue and the `aria-label` on the Monaco menu button; source:
   `docs/reviews/REVIEW-2026-10-12-ui-completeness-p3.md` §§62–63, 246.
 - Cleanup plan: `docs/planning/PLAN-2026-11-28-todo-cleanup.md`. Verification:
-  `docs/verification/VERIFY-2026-11-28-todo-cleanup.md`. Implementation commit pending.
+  `docs/verification/VERIFY-2026-11-28-todo-cleanup.md`. Implementation commit: `ad9c4e75`.
 
 ### Stale priority rows removed
 - §10.1 role-scoped user management (record already in the 2026-10-20 COMPLETED entry), §12.1-fu1,
