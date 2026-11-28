@@ -3,6 +3,7 @@
 Plan: `docs/planning/PLAN-2026-11-28-todo-cleanup.md`
 Verified: 2026-11-28
 Status: Pass.
+Implementation commit: `ad9c4e75`.
 
 ## Summary
 
