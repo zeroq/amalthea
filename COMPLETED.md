@@ -2599,6 +2599,30 @@ historical plans and verification reports still cite the TODO IDs recorded here.
   `docs/verification/VERIFY-2026-11-28-non-question-open-items.md`.
 - Implementation commit: `b762bb84`.
 
+### Moved from `TODO.md` during the 2026-11-28 open-only cleanup
+- **§7.5 incident narrative (now a standing rule).** A 2026-10-15 subagent called
+  `test_case_description_renders_as_markdown` “pre-existing/unrelated”, but its template refactor had
+  deleted both the case **description** and **ingestion-warnings** blocks from
+  `ui/templates/ui/_tab_general.html`. Only feature-specific subsets had been run, so collateral
+  damage survived review. Both blocks were restored and the warnings block gained its first test.
+  The three resulting rules are now binding in `AGENTS.md §7` and
+  `docs/spec/delivery-standards.md`: reproduce on the base commit before claiming “pre-existing”
+  (otherwise “unverified”), run the full suite as the final gate, and diff-review removed template
+  blocks against positive assertions.
+- **§10.7 Custom tab closeout evidence.** The missing Custom tab shipped 2026-11-03 under
+  `PLAN-2026-11-02-case-custom-fields-tab.md`: conditional on at least one
+  `CaseCustomFieldValue`, placed after General with a count, editable via a plain-POST modal, and
+  `GET /api/v1/case/{id}` returned ordered `customFields`. Evidence at the time: 65 targeted tests
+  and `make check` green; full suite green on worktree `4bab358` (**3305 passed, 3 skipped**).
+  Independent verification and API write parity closed 2026-11-27 under §10.7-fu1.
+- **§11.4 accepted-info notes.** The P3 review’s “Fixed in P3 (no action)” items were the bounded /
+  quadratic bulk procedure loop (`MAX_BULK_PROCEDURES = 100` plus hoisted `getlist`) and undefined
+  CSS tokens (fixed and guarded). The “Accepted (Info)” items were the missing lazy-loading cursor
+  cue and the `aria-label` on the Monaco menu button; source:
+  `docs/reviews/REVIEW-2026-10-12-ui-completeness-p3.md` §§62–63, 246.
+- Cleanup plan: `docs/planning/PLAN-2026-11-28-todo-cleanup.md`. Verification:
+  `docs/verification/VERIFY-2026-11-28-todo-cleanup.md`. Implementation commit pending.
+
 ### Stale priority rows removed
 - §10.1 role-scoped user management (record already in the 2026-10-20 COMPLETED entry), §12.1-fu1,
   §12.4, §6.13, §10.9, §10.11, §12.9, §22, §23, §24, and §25. §10.12-fu3 and §14 subitems were closed
