@@ -260,8 +260,12 @@
   <section class="tabpanel" role="tabpanel" id="panel-raw-data" aria-labelledby="tab-raw-data" tabindex="0" {% if active_tab != "raw-data" %}hidden{% endif %}>
     <section class="card" aria-labelledby="h-raw">
       <h2 id="h-raw">Raw payload</h2>
-      <p class="hint">Show {{ alert.raw_payload|length }} bytes as sent</p>
+      {% if alert.raw_payload %}
+      <p class="hint">Raw JSON payload as received.</p>
       <pre class="body mono">{{ alert.raw_payload|pprint }}</pre>
+      {% else %}
+      <p class="empty">No raw payload captured.</p>
+      {% endif %}
     </section>
   </section>
 </div>

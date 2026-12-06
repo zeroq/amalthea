@@ -570,6 +570,7 @@ this one an ObservableApplyPreview, and the view never sets both.
       <dt>Date</dt><dd class="mono">{{ latest_alert.date|date:"Y-m-d H:i" }}</dd>
       <dt>Organisation</dt><dd>{{ latest_alert.owner_org.name }}</dd>
     </dl>
+    {% if latest_raw_data %}
     <p class="hint">Click any value to map it.</p>
     {% json_tree latest_raw_data %}
     <details>
@@ -577,6 +578,9 @@ this one an ObservableApplyPreview, and the view never sets both.
       <pre class="json">{{ latest_raw_payload }}</pre>
     </details>
     {% include "ui/_json_map_modal.html" with map_targets=map_targets observable_types=observable_types prefilled=prefilled %}
+    {% else %}
+    <p class="empty">No raw payload captured.</p>
+    {% endif %}
   {% else %}
     <p class="empty">No raw data yet.</p>
     <p class="hint">Raw data appears here once an alert has been ingested from this feed.</p>

@@ -1,9 +1,9 @@
 # TODO — Amalthea
 
 Open work only. Shipped work and closed-item history live in [`COMPLETED.md`](./COMPLETED.md).
-Last updated: 2026-12-06 — closed Priority 1 security follow-ups (S3/S5/M3); deferred follow-ups remain
-open. Latest user-run full suite: **4602 passed, 8 skipped, 15 warnings, 2 subtests passed in
-763.08s (0:12:43)**.
+Last updated: 2026-12-06 — closed §16.6 empty-payload edge; deferred follow-ups remain open.
+Latest user-run full suite: **4602 passed, 8 skipped, 15 warnings, 2 subtests passed in 763.08s (0:12:43)**
+(prior run; a fresh full-suite run was in progress when §16.6 was recorded).
 The priority table below is the source of truth for open work.
 
 ---
@@ -17,9 +17,8 @@ hygiene.
 |----------|------|-------------|--------|
 | **1** | **§8.5 — Mutation coverage scope** | Mutation tool, contracts and acceptance bar are undefined. | **None** — engineering hygiene. |
 | **2** | **§14.3 / 14.8 / 14.12 — Alert tag follow-ups** | Idempotency contract, fate of `/alert/{id}/tag/add`, and approval-gated `.swp` history purge. | **Low.** |
-| **3** | **§16.6 — Empty-payload edge** | `{}` renders instead of “No raw data yet.” | **Low.** |
-| **4** | **Fuzzy-similarity deferrals** | Postgres timing/async computation and per-source list-sort configuration. | **Low.** |
-| **5** | **§26 — RDAP enrichment script** | Backlog blocked on Q1–Q5 confirmation. | **Low.** |
+| **3** | **Fuzzy-similarity deferrals** | Postgres timing/async computation and per-source list-sort configuration. | **Low.** |
+| **4** | **§26 — RDAP enrichment script** | Backlog blocked on Q1–Q5 confirmation. | **Low.** |
 
 ---
 
@@ -57,12 +56,7 @@ hygiene.
   Purging rewrites 72+ commits on public `main`; requires explicit maintainer/user approval and
   coordination before following `SECURITY.md`.
 
-## §16 — Source detail
 
-- [ ] **16.6 — Decide the empty-payload edge.** An alert whose `raw_payload` is the default `{}`
-  renders `{}` in `<pre>` rather than the “No raw data yet.” empty state (the plan never specified
-  this case). Low priority; either show `{}` intentionally or treat a falsy payload as empty.
-  Verifier observation (a).
 
 ## §26. Enrichment playbook script — RDAP domain lookup (added 2026-11-24)
 

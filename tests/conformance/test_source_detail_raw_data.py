@@ -191,6 +191,26 @@ def test_raw_data_empty_state_when_no_alerts(client: Client, source: IngestionSo
     assert "ingested from this feed" in body
 
 
+def test_raw_data_empty_payload_shows_empty_state(
+    client: Client, source: IngestionSource, org: Organisation
+) -> None:
+    """§16.6: a latest alert exists but raw_payload is the empty default -> empty state."""
+    _make_alert(
+        source,
+        org,
+        source_ref="ref-empty-payload",
+        payload={},
+        date=datetime(2026, 1, 1, tzinfo=UTC),
+    )
+
+    body = client.get(_url(source) + "?tab=raw-data").content.decode()
+
+    assert "No raw payload captured." in body
+    # The meaningless empty JSON object must not be rendered as captured content.
+    assert "&quot;winner&quot;" not in body
+    assert "ref-empty-payload" in body  # alert identity still shown
+
+
 def test_invalid_tab_falls_back_to_mapping(client: Client, source: IngestionSource) -> None:
     body = client.get(_url(source) + "?tab=bogus").content.decode()
 

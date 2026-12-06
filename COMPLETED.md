@@ -10,6 +10,19 @@ is still unproven, the item says so explicitly and the verification gap is cross
 ---
 
 
+## 2026-12-06 — **§16.6 empty-payload edge decided** (alert/source raw payload)
+
+- [x] **16.6 — Empty-payload edge.** Decision: a falsy stored `raw_payload` (model default `{}`) is
+  treated as “no raw payload captured”, not rendered as a meaningless `{}`. Alert detail raw-payload
+  tab now shows `No raw payload captured.` for the empty default and renders pretty-printed JSON for
+  a non-empty payload (`ui/templates/ui/alert_detail.html`). Source-detail Raw data tab keeps
+  “No raw data yet.” for “no alert ingested”, and shows “No raw payload captured.” when the latest
+  alert exists but its payload is the empty default (identity metadata still shown;
+  `ui/templates/ui/source_detail.html`). Evidence: `tests/conformance/test_alert_detail_raw_payload.py`
+  (empty-default => empty state, non-empty => rendered JSON) + extended
+  `tests/conformance/test_source_detail_raw_data.py`; related raw-payload/viewer suites passing
+  (51 passed). Full-suite gate was in progress at record time (user-run).
+
 ## 2026-12-06 — **Priority 1 security follow-ups closed** (S3, S5, M3)
 
 Plan: `docs/planning/PLAN-2026-11-28-priority-1-security-followups.md`. Verification:
