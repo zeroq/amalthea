@@ -134,6 +134,33 @@ def maybe_record_cross_org_read(
     )
 
 
+def record_playbook_secret_reveal(
+    request: HttpRequest,
+    *,
+    actor: User,
+    playbook: object,
+    field_names: list[str],
+) -> None:
+    """Audit a superAdmin raw-secret reveal; only field names are recorded, never values."""
+    from identity.models import AuditLog
+
+    if not _is_superadmin(actor):
+        return
+
+    actor_org = getattr(actor, "org", None)
+    target_org = getattr(playbook, "owner_org", None)
+    AuditLog.objects.create(
+        actor=actor,
+        actor_org=actor_org,
+        target_org=target_org,
+        action="playbook.secret_revealed",
+        target_type="Playbook",
+        target_id=str(getattr(playbook, "id", "")),
+        details={"fields": sorted(set(field_names))},
+        ip=_get_client_ip(request),
+    )
+
+
 def record_organisation_change(
     request: HttpRequest,
     *,

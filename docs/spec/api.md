@@ -214,10 +214,14 @@ Simple, org-scoped substring search across cases, alerts and observables. It sha
 
 - Upload is `multipart/form-data` with one or more files under the repeated `attachments` field;
   the response is TheHive's wrapper `{"attachments":[attachment_json, …]}` (201), not a bare list.
-- **Size is checked before storage**: a file over `ATTACHMENT_MAX_BYTES` ⇒ **413**, with no blob and
-  no row. A declared type outside the allowlist, or bytes whose magic signature contradicts the
-  declared type, ⇒ **415**. The client's filename is reduced to a single safe segment and the blob is
-  stored under a server-generated opaque key (deviation **P3-1**).
+- **Validated before permanent storage**: per-file size (`ATTACHMENT_MAX_BYTES`) and per-request
+  aggregate caps (default 20 files / 100 MiB) are checked before writing blobs. Per-case aggregate
+  caps (default 200 files / 1 GiB) are re-checked under a case-row lock inside the transaction.
+  Count-limit violations ⇒ **400**; byte-limit violations ⇒ **413**. A declared type outside the
+  allowlist, or bytes whose magic signature contradicts the declared type, ⇒ **415**. Rejected
+  batches are atomic: no rows and no blobs.
+- The client's filename is reduced to a single safe display segment; the stored blob key is
+  server-generated and uses a canonical MIME-derived extension (the client suffix is ignored).
 - Download requires only read access and returns the original `name` (via `Content-Disposition`) and
   `content_type`; the recorded `sha256` is comparable against the body (`hashes[0]`).
 - All three verbs run through `_case_access` — a foreign organisation gets the same **404** as an
@@ -371,12 +375,22 @@ code paths that deliberately circumvent the service layer.
   `automation.playbooks.validate_config` — mirrors `executor.execute` exactly). 201 `playbook_json`.
   `ownerOrg` is stamped from `request.user.org`; an `ownerOrg`/`owner_org` field in the body is
   ignored. Duplicate names are rejected **within that org only**.
-- `playbook_json` includes `ownerOrg` (UUID) and `ownerOrgName` alongside the existing fields;
-  `config` remains inlined for same-org analyst/admin/superAdmin callers.
+- `playbook_json` includes `ownerOrg` (UUID) and `ownerOrgName` alongside the existing fields.
+  `config` remains inlined for same-org analyst/admin/superAdmin callers, but secret-bearing
+  values are masked on normal reads: `${env:UPPER_SNAKE_VAR}` references remain visible;
+  literal secret values render as `<redacted>` and `secretsNeedRotation` is `true` until they
+  are replaced with references. Raw secret values are never returned by list/detail reads.
 - `config` validation at write time (AC6.12-P2-b):
-  - `http`: `url` required; `method` ∈ standard HTTP verbs; `headers` string→string map; `timeoutSeconds` positive number ≤ 30.
+  - `http`: `url` required; `method` ∈ standard HTTP verbs; `headers` string→string map;
+    `timeoutSeconds` positive number ≤ 30. Secret-bearing fields may be declared with
+    `__secretFields` (`url`, `body`, `headers.<name>` / `headers.*`); values may be literal
+    strings or `${env:UPPER_SNAKE_VAR}` references. Invalid/malformed reference forms are 400.
   - `python`: `action_path` must name a discovered script (resolver `automation.scripts_loader.script_names()`).
+    `__secretFields` is not accepted for python actions.
   - Unknown `action` ⇒ 400.
+- PATCH accepts a masked config round-trip: a `<redacted>` value for a declared secret field
+  preserves the stored value/reference. There is no raw-secret reveal API endpoint; the
+  superAdmin-only UI reveal is audited and returns `Cache-Control: no-store`.
 - `_meta` (AC6.12-P2-c): `{"triggerEvents":[…], "actions":[{"action":"http",…},{"action":"python","scripts":[{"name":…,"description":…,"triggerHint":…}]}], "actionNames":["http","python"]}` — rendered from the live script folder so the UI pickers cannot drift.
 - `playbook/<idOrName>`: lookup by UUID or `name` within the caller's org scope; PATCH ⇒ **204 no body** (deviation); DELETE ⇒ **204** after deleting the playbook and its run history in one transaction; **400** while any `AutomationRun` is `Pending`/`Running` (a live worker may still write to it). Terminal run history is removed with the playbook; the FK stays `PROTECT` as a backstop. `ownerOrg` is immutable; a PATCH cannot move it.
 - `playbook/<idOrName>/run`: body `{"case"?: idOrNumber, "observable"?: id}` with at least one required; returns **202** + run JSON (`triggeredBy: "manual"`); enqueues a non-deduping run (key `manual:<uuid4>`); result lands in `output_log` **and** case timeline (AC6.12-P2-a). The playbook, case, and observable must belong to the same organisation; an org mismatch is a **404** and creates no `AutomationRun`.
@@ -504,6 +518,7 @@ Full DSL in [`query-dsl.md`](./query-dsl.md).
 
 - `api_login`: body `{"user","password"[,"organisation"|"org"]}`; bad creds ⇒ **400** `"Invalid
   credentials"` (never 401); org mismatch ⇒ 400 `{"organisation":["does not belong to this user"]}`;
+  lockout after repeated failures ⇒ **429** `{"type":"LockedOut","message":"Too many login attempts. Try again later."}` with `Retry-After` (no username echo / no enumeration). Lockout is per canonical username+effective IP (5 failures / 15 min window / 15 min lockout by default), resets on successful login, and counts malformed credential bodies under an IP-only sentinel bucket. Client IP uses `REMOTE_ADDR` by default and ignores `X-Forwarded-For` unless `AMALTHEA_TRUSTED_PROXY_COUNT` is configured.
   success ⇒ `django_login(...)` + `user_json`. Both views `AllowAny` + empty `authentication_classes`
   + `@csrf_exempt` (session-attached CSRF cookie would otherwise reject login/logout POSTs — P10-6).
 - `api_logout`: GET|POST ⇒ 200 empty; session flushed.

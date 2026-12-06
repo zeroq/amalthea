@@ -26,11 +26,11 @@
 
         <dt>Action</dt>
         <dd>
-          <span class="pill">{{ playbook.config.action }}</span>
-          {% if playbook.config.action == "http" %}
-            <span class="dim">({{ playbook.config.method|default:"GET" }})</span>
-          {% elif playbook.config.action == "python" %}
-            <span class="dim">{{ playbook.config.action_path|default:"—" }}</span>
+          <span class="pill">{{ config.action }}</span>
+          {% if config.action == "http" %}
+            <span class="dim">({{ config.method|default:"GET" }})</span>
+          {% elif config.action == "python" %}
+            <span class="dim">{{ config.action_path|default:"—" }}</span>
           {% endif %}
         </dd>
 
@@ -61,13 +61,50 @@
 
       <div class="card">
         <h3>Action configuration</h3>
-        <pre class="body">{{ playbook.config|prettyjson }}</pre>
+        {% if secrets_need_rotation %}
+        <p class="notice notice-warn" role="note">
+          A secret field still stores a literal value. It is masked here and in the API; rotate it
+          and replace it with a <code>${env:UPPER_SNAKE_VAR}</code> reference.
+        </p>
+        {% endif %}
+        <pre class="body">{{ config|prettyjson }}</pre>
+        {% if can_reveal_secrets %}
+        <div class="card-actions">
+          <button type="button" class="btn" data-modal-open="reveal-secrets-modal">
+            Reveal secrets
+          </button>
+        </div>
+        <dialog class="modal" id="reveal-secrets-modal" aria-labelledby="reveal-secrets-title">
+          <div class="modal-content">
+            <header class="modal-header">
+              <h2 class="modal-title" id="reveal-secrets-title">Reveal secrets</h2>
+              <button type="button" class="modal-close" aria-label="Close" data-modal-close="reveal-secrets-modal">&times;</button>
+            </header>
+            <div class="modal-body">
+              <p class="hint">
+                Raw values are shown once in this panel. The request is audited and the response is
+                never cached.
+              </p>
+              <div id="reveal-secrets-body">
+                <a class="btn" href="{% url 'ui-playbook-reveal' playbook.id %}"
+                   hx-get="{% url 'ui-playbook-reveal' playbook.id %}"
+                   hx-target="#reveal-secrets-body" hx-swap="innerHTML" hx-push-url="false">
+                  Reveal now
+                </a>
+              </div>
+            </div>
+            <footer class="modal-footer">
+              <button type="button" class="btn" data-modal-close="reveal-secrets-modal">Close</button>
+            </footer>
+          </div>
+        </dialog>
+        {% endif %}
       </div>
 
-      {% if playbook.config.action == "python" %}
+      {% if config.action == "python" %}
       <div class="card">
         <h3>Script</h3>
-        {% with script_info=script_dict|get_item:playbook.config.action_path %}
+        {% with script_info=script_dict|get_item:config.action_path %}
         {% if script_info and script_info.load_error is None %}
         <dl class="meta">
           <dt>Name</dt>
@@ -86,7 +123,7 @@
         <pre class="body">{{ script_info.source|default:"—" }}</pre>
         {% else %}
         <div class="empty">
-          <p>Script <code>{{ playbook.config.action_path }}</code> could not be found or failed to load.</p>
+          <p>Script <code>{{ config.action_path }}</code> could not be found or failed to load.</p>
           {% if script_info and script_info.load_error %}
           <p class="hint">Load error: {{ script_info.load_error }}</p>
           {% else %}

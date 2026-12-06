@@ -312,8 +312,12 @@ the seeded `Contained` status; leaving containment does not revert the status.
   only) · `content_type`(128) · `size` (BigInteger) · `sha256`(64) · `path`(255, opaque storage key)
   · `external` (default False) · `created_by`/`updated_by` — FK → `User`, `SET_NULL`.
 - Indexes `attach_case_created_idx ("case","-created_at","-id")` and `attach_sha256_idx ("sha256")`.
-- `path` is generated server-side (`<ATTACHMENT_STORAGE_PREFIX>/<uuid4hex><ext>`); the client's
-  filename is **never** a path component. `hashes=[sha256]` is emitted on the wire.
+- `path` is generated server-side (`<ATTACHMENT_STORAGE_PREFIX>/<uuid4hex><canonical-ext>`); the
+  extension comes from the validated content type (fixed MIME-to-extension map), not the client's
+  filename. The client's filename is **never** a path component. `hashes=[sha256]` is emitted on the wire.
+- Aggregate upload controls (S5): per-request default 20 files / 100 MiB and per-case default
+  200 files / 1 GiB (configurable). A batch that would exceed a cap is rejected atomically before
+  permanent storage (no rows, no blobs).
 
 ### CaseTemplate (`case_template`, extends `UUIDModel` + `TimeStampedModel`) — T2 P4
 - `name` **unique** · `display_name` · `title_prefix` · `description` · `summary` · `flag`.
@@ -390,8 +394,14 @@ the seeded `Contained` status; leaving containment does not revert the status.
 - `name` unique **per organisation** via `UniqueConstraint(("owner_org","name"),
   name="playbook_org_name_uniq")`; the same name may exist in different organisations ·
   `description` · `trigger_event`(100) · `is_active` (default True) · `config` — JSONB.
+- `config` may carry secret metadata in `__secretFields` (paths like `url`, `body`,
+  `headers.<name>`). Secret-bearing values may be `${env:UPPER_SNAKE_VAR}` references (resolved at
+  execution; missing refs fail closed) or literal strings. Normal API/UI reads mask literal secret
+  values as `<redacted>` and surface `secretsNeedRotation`; raw values are never returned by
+  normal reads and are revealed only through the audited superAdmin-only UI flow.
 - `owner_org` is set at create and immutable; there is no move-between-orgs operation. Existing rows
-  were backfilled to `AMALTHEA_DEFAULT_ORG_NAME` by migration `automation.0008`.
+  were backfilled to `AMALTHEA_DEFAULT_ORG_NAME` by migration `automation.0008`; migration
+  `automation.0009` conservatively marks/converts secret-bearing HTTP config values.
 - Index `playbook_org_trigger_idx ("owner_org","trigger_event","is_active")` — dispatch filters by
   owner org first.
 

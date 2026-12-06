@@ -32,6 +32,16 @@ if WEBHOOK_PREAUTH_RATE_IP_PER_MIN <= 0:  # noqa: F405
         "budget is the only throttle before an unauthenticated token lookup."
     )
 
+# The default cache backend must be shared (Redis) so that cross-worker lockout
+# (e.g. API login rate limiting) works across multiple gunicorn/uWSGI workers.
+# LocMemCache is per-process and would silently allow bypassing lockout.
+_cach_backend = CACHES["default"]["BACKEND"]  # noqa: F405
+if "locmem" in _cach_backend.lower():
+    raise ImproperlyConfigured(
+        "AMALTHEA_CACHE_BACKEND must be a shared cache (Redis) in production; "
+        "LocMemCache is per-process and cannot enforce cross-worker lockout. "
+        f"Current backend: {_cach_backend}"
+    )
 # The MCP endpoint is fail-closed, but once enabled it must advertise a real
 # HTTPS resource identifier and have an explicit Host allowlist.  Refusing at
 # boot is safer than starting with localhost defaults in production.

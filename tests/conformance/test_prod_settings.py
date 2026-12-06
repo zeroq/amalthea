@@ -112,7 +112,12 @@ def test_a_49_character_secret_key_is_refused() -> None:
 
 def test_a_strong_secret_key_with_a_host_imports() -> None:
     """AC1 — a 64-character key plus a host is the accepted configuration."""
-    result = _import_prod(DJANGO_SECRET_KEY=STRONG_KEY, DJANGO_ALLOWED_HOSTS="amalthea.example.com")
+    result = _import_prod(
+        DJANGO_SECRET_KEY=STRONG_KEY,
+        DJANGO_ALLOWED_HOSTS="amalthea.example.com",
+        AMALTHEA_CACHE_BACKEND="django.core.cache.backends.redis.RedisCache",
+        AMALTHEA_CACHE_LOCATION="redis://localhost:6379/1",
+    )
 
     assert result.returncode == 0, result.stderr
 
@@ -128,6 +133,33 @@ def test_the_pre_auth_webhook_budget_cannot_be_disabled(budget: str) -> None:
         ),
         "AMALTHEA_WEBHOOK_PREAUTH_IP",
     )
+
+
+def test_prod_settings_require_redis_for_login_lockout() -> None:
+    """Production must use a shared cache (Redis) for cross-worker lockout.
+
+    AMALTHEA_CACHE_BACKEND must not be LocMemCache because API login lockout
+    (S3) requires shared state across workers.
+    """
+    _assert_refused(
+        _import_prod(
+            DJANGO_SECRET_KEY=STRONG_KEY,
+            DJANGO_ALLOWED_HOSTS="amalthea.example.com",
+            AMALTHEA_CACHE_BACKEND="django.core.cache.backends.locmem.LocMemCache",
+        ),
+        "AMALTHEA_CACHE_BACKEND",
+    )
+
+
+def test_login_rate_limit_settings_are_present_in_prod() -> None:
+    """Production must expose the new login-rate-limiting settings."""
+    result = _import_prod(
+        DJANGO_SECRET_KEY=STRONG_KEY,
+        DJANGO_ALLOWED_HOSTS="amalthea.example.com",
+        AMALTHEA_CACHE_BACKEND="django.core.cache.backends.redis.RedisCache",
+        AMALTHEA_CACHE_LOCATION="redis://localhost:6379/1",
+    )
+    assert result.returncode == 0, result.stderr
 
 
 # --- AC1: DJANGO_ALLOWED_HOSTS -------------------------------------------------------
@@ -156,7 +188,12 @@ def test_allowed_hosts_without_a_single_host_is_refused(hosts: str | None) -> No
 
 def test_hardening_flags_are_forced_in_production() -> None:
     """AC2 — cookies, redirects, HSTS, MIME-sniffing, referrer and framing are locked down."""
-    result = _import_prod(DJANGO_SECRET_KEY=STRONG_KEY, DJANGO_ALLOWED_HOSTS="amalthea.example.com")
+    result = _import_prod(
+        DJANGO_SECRET_KEY=STRONG_KEY,
+        DJANGO_ALLOWED_HOSTS="amalthea.example.com",
+        AMALTHEA_CACHE_BACKEND="django.core.cache.backends.redis.RedisCache",
+        AMALTHEA_CACHE_LOCATION="redis://localhost:6379/1",
+    )
 
     assert result.returncode == 0, result.stderr
     (

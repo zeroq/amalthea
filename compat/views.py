@@ -96,16 +96,44 @@ def api_login(request: Request) -> Response:
     # reach `authenticate()` and raise out of the password hasher — a 500 carrying the
     # exception text (auditor F1). A non-string is not a credential: it gets the *same* 400
     # a wrong password gets, so the body type cannot become a status-code oracle either.
-    if not isinstance(raw_identifier, (str, type(None))) or not isinstance(
+    malformed = not isinstance(raw_identifier, (str, type(None))) or not isinstance(
         password, (str, type(None))
-    ):
+    )
+    identifier = "" if malformed else str(raw_identifier or "").strip()
+    password_str = "" if malformed or not isinstance(password, str) else password
+
+    # Check lockout BEFORE credential validation (plan S3).
+    from identity.ratelimit import (
+        check_api_login_lockout,
+        record_api_login_failure,
+        record_api_login_success,
+    )
+
+    bucket_identifier = identifier or None
+    if identifier:
+        from identity.models import User
+
+        candidate = User.objects.filter(username=identifier).first()
+        if candidate is None:
+            candidate = User.objects.filter(login=identifier).first()
+        if candidate is not None:
+            bucket_identifier = candidate.get_username()
+
+    is_locked, retry_after = check_api_login_lockout(request, bucket_identifier)
+    if is_locked:
+        return Response(
+            {"type": "LockedOut", "message": "Too many login attempts. Try again later."},
+            status=status.HTTP_429_TOO_MANY_REQUESTS,
+            headers={"Retry-After": str(retry_after)},
+        )
+
+    if malformed:
+        record_api_login_failure(request, None)
         return _bad("Invalid credentials", {})
 
-    identifier = str(raw_identifier or "").strip()
-
     user = None
-    if identifier and password:
-        user = authenticate(request._request, username=identifier, password=password)
+    if identifier and password_str:
+        user = authenticate(request._request, username=identifier, password=password_str)
         if user is None:
             # `USERNAME_FIELD` is `username`, but a client signs in with `login`; when the two
             # have been allowed to diverge, retry under the canonical username.
@@ -114,10 +142,11 @@ def api_login(request: Request) -> Response:
             candidate = User.objects.filter(login=identifier).first()
             if candidate is not None and candidate.username != identifier:
                 user = authenticate(
-                    request._request, username=candidate.username, password=password
+                    request._request, username=candidate.username, password=password_str
                 )
 
     if user is None:
+        record_api_login_failure(request, bucket_identifier)
         return _bad("Invalid credentials", {})
 
     requested_org = payload.get("organisation") or payload.get("org")
@@ -126,12 +155,14 @@ def api_login(request: Request) -> Response:
         org_name = user.org.name
         org_id = str(user.org_id)
         if supplied not in {org_name, org_id}:
+            record_api_login_failure(request, bucket_identifier)
             return _bad(
                 "Organisation does not match",
                 {"organisation": ["does not belong to this user"]},
             )
 
     django_login(request._request, user)
+    record_api_login_success(request, bucket_identifier)
     return Response(user_json(user))
 
 

@@ -46,17 +46,22 @@ def execute_run(self: Any, run_id: str) -> dict[str, str]:
     run.celery_task_id = getattr(self.request, "id", "") or ""
     run.save(update_fields=["status", "started_at", "celery_task_id", "updated_at"])
 
+    from automation.secret_refs import collect_resolved_secrets, redact_secrets
+
     values = _interpolation_values(run)
+    # While a run is in flight the resolved credentials exist in this process; redact them from
+    # every error path before the message reaches `output_log`/timeline/audit.
+    secrets = collect_resolved_secrets(run.playbook.config)
     try:
         result = execute(run.playbook.config, values)
     except UnsafeURLError as exc:
         # A refused URL is a policy outcome, not a transient fault: retrying would just be refused
         # again, so it is recorded as Failed with the guard's own reason.
-        result = _failure(f"blocked by the SSRF guard: {exc}")
+        result = _failure(redact_secrets(f"blocked by the SSRF guard: {exc}", secrets))
     except ActionError as exc:
-        result = _failure(str(exc))
+        result = _failure(redact_secrets(str(exc), secrets))
     except Exception as exc:
-        result = _failure(f"{type(exc).__name__}: {exc}")
+        result = _failure(redact_secrets(f"{type(exc).__name__}: {exc}", secrets))
 
     with transaction.atomic():
         record_result(run, result, subject_label=_subject_label(run, values))

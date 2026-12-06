@@ -1,0 +1,22 @@
+{% comment %}
+  Raw secret fields for a superAdmin reveal. Rendered both as an HTMX fragment and as the body
+  of the full page; the view sets `Cache-Control: no-store` on either response.
+{% endcomment %}
+{% if fields %}
+<dl class="meta">
+  {% for field in fields %}
+  <dt><code>{{ field.path }}</code></dt>
+  <dd><code class="mono">{{ field.value }}</code></dd>
+  {% endfor %}
+</dl>
+{% else %}
+<p class="empty">No secret values are stored for this playbook.</p>
+{% endif %}
+
+{% if missing_fields %}
+<p class="notice notice-warn" role="note">
+  Not configured in the environment: {% for path in missing_fields %}<code>{{ path }}</code>{% if not forloop.last %}, {% endif %}{% endfor %}.
+</p>
+{% endif %}
+
+<p class="hint">This response is never cached. Reloading the page or reopening this panel records another audit entry.</p>

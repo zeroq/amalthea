@@ -89,10 +89,10 @@ the divergences, all on the safety side.
 
 | ID | Plan / TheHive | Implemented | Why · Code pointer · Evidence |
 |---|---|---|---|
-| **P3-1** | TheHive stores under the client filename | **opaque server-generated key** | The blob name is `attachments/<uuid4hex><sanitized-ext>` — the client's filename is display data only, so a traversal filename has nothing to climb and two uploads of the same name never collide. `cases/views.py::_attachment_storage_path`/`_safe_attachment_name` · `test_t2_p3_attachments.py` (AC-a) |
+| **P3-1** | TheHive stores under the client filename | **opaque server-generated key with MIME-derived extension** | The blob name is `attachments/<uuid4hex><canonical-ext>` from the validated content type — the client's filename is display data only, so a traversal filename has nothing to climb and two uploads of the same name never collide. `cases/views.py::_attachment_storage_path`/`_safe_attachment_name` · `test_t2_p3_attachments.py` (AC-a) |
 | **P3-2** | TheHive accepts any content type | **allowlist + magic-byte sniff** | A declared type outside the allowlist is 415, and bytes whose signature contradicts the declared type (PNG as `text/plain`) is 415; text-ish types must decode as UTF-8. No `libmagic` dependency. `cases/views.py::_sniff_attachment` · `test_t2_p3_attachments.py` (AC-a) |
 | **P3-3** | `OutputAttachment.hashes` is a list | single **SHA-256** in the list | One hash is computed at write time; the wire keeps TheHive's list shape (`hashes=[sha256]`). `core/serializers.py::attachment_json` · `test_t2_p3_attachments.py` (AC-b) |
-| **P3-4** | — | **413 before write** | The size cap (`ATTACHMENT_MAX_BYTES`, env `AMALTHEA_MAX_ATTACHMENT_BYTES`) is checked before the blob reaches storage; a rejected request leaves no blob and no row. `amalthea/settings/base.py`, `cases/views.py::case_attachment_list` · `test_t2_p3_attachments.py` (AC-a) |
+| **P3-4** | — | **413 before write + atomic aggregate caps** | The per-file size cap (`ATTACHMENT_MAX_BYTES`) and per-request caps are checked before permanent storage; per-case caps are re-checked under a case-row lock inside the transaction. Any rejected batch leaves no blob and no row. `amalthea/settings/base.py`, `cases/views.py::case_attachment_list` · `test_t2_p3_attachments.py` (AC-a) |
 
 ## Wave 6.1 — T2 Phase P4 (2026-10-09)
 

@@ -125,11 +125,20 @@ STATIC_ROOT = BASE_DIR / "staticfiles"
 MEDIA_URL = "media/"
 MEDIA_ROOT = BASE_DIR / "media"
 
-# --- Attachments (T2 P3) --------------------------------------------------
+# --- Attachments (T2 P3 / S5) ----------------------------------------------
 # Hard ceiling for one uploaded attachment, checked *before* the bytes are written to permanent
 # storage. 25 MiB holds a PCAP slice or a mailbox export while keeping a single compromised
 # credential from filling the volume in one request.
 ATTACHMENT_MAX_BYTES = int(os.getenv("AMALTHEA_MAX_ATTACHMENT_BYTES", str(25 * 1024 * 1024)))
+# Aggregate caps (S5): reject the whole batch atomically when exceeded.
+ATTACHMENT_MAX_FILES_PER_REQUEST = int(os.getenv("AMALTHEA_MAX_ATTACHMENT_FILES_PER_REQUEST", "20"))
+ATTACHMENT_MAX_BYTES_PER_REQUEST = int(
+    os.getenv("AMALTHEA_MAX_ATTACHMENT_BYTES_PER_REQUEST", str(100 * 1024 * 1024))
+)
+ATTACHMENT_MAX_FILES_PER_CASE = int(os.getenv("AMALTHEA_MAX_ATTACHMENT_FILES_PER_CASE", "200"))
+ATTACHMENT_MAX_BYTES_PER_CASE = int(
+    os.getenv("AMALTHEA_MAX_ATTACHMENT_BYTES_PER_CASE", str(1024**3))
+)
 # Prefix under MEDIA_ROOT that attachment blobs live in: the stored name is opaque and the prefix
 # only groups them so an operator can find (and quota) the attachment volume.
 ATTACHMENT_STORAGE_PREFIX = os.getenv("AMALTHEA_ATTACHMENT_PREFIX", "attachments")
@@ -141,6 +150,11 @@ AUTH_USER_MODEL = "identity.User"
 # stock `/accounts/login/`. The route is resolved by URL name so the setting survives URL moves.
 LOGIN_URL = "login"
 LOGOUT_REDIRECT_URL = "login"
+
+# Global trusted proxy count. 0 (default) means X-Forwarded-For is never trusted.
+# When set to the number of known reverse proxies, DRF and API login use the
+# right-most untrusted XFF hop. MCP keeps its own MCP_TRUSTED_PROXY_COUNT.
+AMALTHEA_TRUSTED_PROXY_COUNT = max(0, int(os.getenv("AMALTHEA_TRUSTED_PROXY_COUNT", "0")))
 
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": [
@@ -181,6 +195,7 @@ REST_FRAMEWORK = {
         "anon": "100/min",
         "user": "1000/min",
     },
+    "NUM_PROXIES": AMALTHEA_TRUSTED_PROXY_COUNT,
 }
 
 REDIS_URL = os.getenv("REDIS_URL", "redis://localhost:6379/0")
@@ -201,6 +216,16 @@ WEBHOOK_RATE_IP_PER_MIN = int(os.getenv("AMALTHEA_WEBHOOK_RATE_IP", "300"))
 # indexed token lookup / Argon2 work an anonymous caller can cause without letting bad secrets
 # consume the authenticated per-IP budget. Production refuses to disable it.
 WEBHOOK_PREAUTH_RATE_IP_PER_MIN = int(os.getenv("AMALTHEA_WEBHOOK_PREAUTH_IP", "600"))
+# --- Login rate limiting (S3) -----------------------------------------------
+# Controls API login lockout: 5 failed attempts / 15 min window / 15 min lockout by default.
+# identity.ratelimit reads LOGIN_RATE_LIMIT_* (or LOGIN_MAX_ATTEMPTS/LOGIN_WINDOW/LOGIN_LOCKOUT_WINDOW).
+LOGIN_RATE_LIMIT_ATTEMPTS = int(os.getenv("AMALTHEA_LOGIN_RATE_LIMIT_ATTEMPTS", "5"))
+LOGIN_RATE_LIMIT_WINDOW = int(os.getenv("AMALTHEA_LOGIN_RATE_LIMIT_WINDOW", "900"))
+LOGIN_RATE_LIMIT_LOCKOUT = int(os.getenv("AMALTHEA_LOGIN_RATE_LIMIT_LOCKOUT", "900"))
+# Legacy aliases kept for compatibility with existing settings/tests.
+LOGIN_MAX_ATTEMPTS = LOGIN_RATE_LIMIT_ATTEMPTS
+LOGIN_WINDOW = LOGIN_RATE_LIMIT_WINDOW
+LOGIN_LOCKOUT_WINDOW = LOGIN_RATE_LIMIT_LOCKOUT
 
 # --- Alert fuzzy similarity (Plan-2026-10-20) ------------------------------
 # SSDEEP similarity threshold (0-100) for the "Similar alerts" card.

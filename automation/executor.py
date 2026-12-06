@@ -274,6 +274,20 @@ def _interpolate(template: str, values: dict[str, Any]) -> str:
     return template.format_map(merged)
 
 
+def _interpolate_and_resolve(template: str, values: dict[str, Any], field_name: str) -> str:
+    """Interpolate placeholders, then resolve a whole-field secret reference.
+
+    A reference is resolved *before* interpolation because ``${env:NAME}`` contains
+    ``{env:NAME}``, which ``str.format_map`` would parse as a format spec. Strict refs are
+    whole-value, so resolving first cannot interpolate secret content; literal values are
+    interpolated first, then checked (a no-op unless the rendered value is itself a ref).
+    """
+    from automation.secret_refs import is_secret_ref, resolve_secret_value
+
+    text = template if is_secret_ref(template) else _interpolate(template, values)
+    return resolve_secret_value(text, field_name=field_name)
+
+
 def run_http_action(config: dict[str, Any], values: dict[str, Any]) -> ActionResult:
     """One outbound request. Redirects are followed manually so each hop passes the guard.
 
@@ -281,10 +295,20 @@ def run_http_action(config: dict[str, Any], values: dict[str, Any]) -> ActionRes
     public, and the connection is pinned to the first validated address. After connect, the peer
     IP is verified to match the pinned address.
     """
+    from automation.secret_refs import (
+        collect_resolved_secrets,
+        redact_secrets,
+    )
+
+    secrets = collect_resolved_secrets(config)
+
+    def _redact(text: str) -> str:
+        return redact_secrets(text, secrets)
+
     template = str(config.get("url") or "")
     if not template:
         raise ActionError("playbook config has no url for an http action")
-    url = _interpolate(template, values)
+    url = _interpolate_and_resolve(template, values, "url")
 
     # Clamp timeout to sane maximum
     timeout = min(
@@ -292,9 +316,11 @@ def run_http_action(config: dict[str, Any], values: dict[str, Any]) -> ActionRes
     )
     method = str(config.get("method") or "GET").upper()
     body = config.get("body")
-    headers = {
-        str(k): _interpolate(str(v), values) for k, v in (config.get("headers") or {}).items()
-    }
+    headers: dict[str, str] = {}
+    for key, value in (config.get("headers") or {}).items():
+        headers[str(key)] = _interpolate_and_resolve(
+            str(value), values, field_name=f"headers.{key}"
+        )
 
     seen: list[str] = []
     for hop in range(MAX_REDIRECTS + 1):
@@ -304,7 +330,7 @@ def run_http_action(config: dict[str, Any], values: dict[str, Any]) -> ActionRes
         parsed = urlparse(url)
         host = parsed.hostname
         if not host:
-            raise ActionError(f"URL {url!r} has no host")
+            raise ActionError(_redact(f"URL {url!r} has no host"))
 
         # Resolve and validate all addresses (assert_safe_url already did this, but we need a
         # specific IP to pin to). Pick the first validated address.
@@ -324,30 +350,35 @@ def run_http_action(config: dict[str, Any], values: dict[str, Any]) -> ActionRes
         opener = urllib.request.build_opener(handler, _NoRedirect)
 
         request = urllib.request.Request(url, method=method, headers=headers)  # noqa: S310
-        data = _interpolate(str(body), values).encode("utf-8") if body else None
+        rendered_body = _interpolate_and_resolve(str(body), values, "body") if body else None
+        data = rendered_body.encode("utf-8") if rendered_body else None
         try:
             with opener.open(request, data=data, timeout=timeout) as response:
                 payload = response.read(MAX_OUTPUT_BYTES)
                 return ActionResult(
-                    output_log=_render(method, seen, response.status, payload), ok=True
+                    output_log=_render(method, seen, response.status, payload, secrets=secrets),
+                    ok=True,
                 )
         except urllib.error.HTTPError as exc:
             if exc.code in (301, 302, 303, 307, 308) and hop < MAX_REDIRECTS:
                 location = exc.headers.get("Location")
                 if not location:
-                    raise ActionError(f"redirect without Location from {url}") from exc
+                    raise ActionError(_redact(f"redirect without Location from {url}")) from exc
                 url = urljoin(url, location)
                 continue
             detail = exc.read(MAX_OUTPUT_BYTES)
             return ActionResult(
-                output_log=_render(method, seen, exc.code, detail), ok=False, error=str(exc)
+                output_log=_render(method, seen, exc.code, detail, secrets=secrets),
+                ok=False,
+                error=_redact(str(exc)),
             )
         except urllib.error.URLError as exc:
-            raise ActionError(f"request to {url} failed: {exc.reason}") from exc
+            reason = _redact(str(exc.reason))
+            raise ActionError(f"request failed: {reason}") from exc
         except UnsafeURLError as exc:
             # Post-connect peer verification failed (DNS rebinding)
-            raise ActionError(f"request to {url} failed: {exc}") from exc
-    raise ActionError(f"more than {MAX_REDIRECTS} redirects starting at {seen[0]}")
+            raise ActionError(_redact(f"request failed: {exc}")) from exc
+    raise ActionError(f"more than {MAX_REDIRECTS} redirects starting at {_redact(seen[0])}")
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -357,10 +388,15 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def _render(method: str, chain: list[str], status: int, payload: bytes) -> str:
+def _render(
+    method: str, chain: list[str], status: int, payload: bytes, *, secrets: list[str] | None = None
+) -> str:
+    from automation.secret_refs import redact_secrets
+
     truncated = len(payload) >= MAX_OUTPUT_BYTES
-    body = payload.decode("utf-8", errors="replace")
-    lines = [f"{method} {' -> '.join(chain)}", f"HTTP {status}", ""]
+    body = redact_secrets(payload.decode("utf-8", errors="replace"), secrets or [])
+    safe_chain = [redact_secrets(url, secrets or []) for url in chain]
+    lines = [f"{method} {' -> '.join(safe_chain)}", f"HTTP {status}", ""]
     if body:
         lines.append(body)
     if truncated:

@@ -293,6 +293,11 @@ urlpatterns = [
     ),
     path("automation/playbooks/<str:playbook_id>/run", views.playbook_run, name="ui-playbook-run"),
     path(
+        "automation/playbooks/<str:playbook_id>/reveal",
+        views.playbook_reveal_secrets,
+        name="ui-playbook-reveal",
+    ),
+    path(
         "automation/playbooks/<str:playbook_id>/delete",
         views.playbook_delete,
         name="ui-playbook-delete",

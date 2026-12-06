@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import Any
 
 import pytest
 from django.test import Client, RequestFactory, override_settings
@@ -128,6 +129,35 @@ def test_attachment_upload_redirects_to_case_detail(browser: Client, case: Case)
     # Should redirect to case detail, not attachment list
     assert response.status_code == 302
     assert response.url == reverse("ui-case-detail", kwargs={"case_id": case.number})
+
+
+def test_attachment_upload_over_cap_redirects_with_error_and_persists_nothing(
+    browser: Client, case: Case, settings: Any, tmp_path: Path
+) -> None:
+    """T2.3-S5: a rejected UI batch redirects with a message and writes no row/blob."""
+    from django.core.files.uploadedfile import SimpleUploadedFile
+
+    settings.MEDIA_ROOT = tmp_path / "media"
+    settings.ATTACHMENT_MAX_FILES_PER_REQUEST = 1
+
+    url = reverse("ui-case-attachment-upload", kwargs={"case_id": case.id})
+    response = browser.post(
+        url,
+        {
+            "attachments": [
+                SimpleUploadedFile("a.txt", b"a", content_type="text/plain"),
+                SimpleUploadedFile("b.txt", b"b", content_type="text/plain"),
+            ]
+        },
+        follow=True,
+    )
+    assert response.status_code == 200
+    assert response.redirect_chain[-1][0] == reverse(
+        "ui-case-detail", kwargs={"case_id": case.number}
+    )
+    assert b"Upload failed" in response.content
+    assert Attachment.objects.filter(case=case).count() == 0
+    assert not (tmp_path / "media" / "attachments").exists()
 
 
 def test_attachment_delete_redirects_to_case_detail(browser: Client, case: Case) -> None:

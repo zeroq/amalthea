@@ -1,0 +1,17 @@
+{% extends "ui/base.html" %}
+
+{% block heading %}Secrets — {{ playbook.name }}{% endblock %}
+
+{% block actions %}
+<a class="btn" href="{% url 'ui-playbook-detail' playbook.id %}">Back</a>
+{% endblock %}
+
+{% block content %}
+<div class="card">
+  <p class="hint">
+    Raw secret values for this playbook. This request was audited with the field names only and
+    the response must not be cached.
+  </p>
+  {% include "ui/_playbook_reveal_body.html" %}
+</div>
+{% endblock %}

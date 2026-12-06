@@ -34,14 +34,13 @@ def automation_run_json(run: AutomationRun) -> dict[str, Any]:
 def playbook_json(playbook: Playbook) -> dict[str, Any]:
     """One playbook as the authoring endpoints return it (plan §6.1).
 
-    An Amalthea extension, not a TheHive entity (deviation **P12-2**), so the wire keys are the
-    plain `triggerEvent`/`isActive` spellings the plan specifies rather than a recorded schema's.
-    `config` is inlined: unlike `raw_payload` it is analyst-authored configuration, not adversary
-    telemetry, and the edit form cannot round-trip what it cannot see.
-
-    Adds `ownerOrg` (org ID) and `ownerOrgName` so the API surface conveys scoping information
-    without exposing secret reference data.
+    `config` is masked for normal reads (M3): secret-bearing fields return `${env:...}`
+    references when configured, otherwise `<redacted>`. Raw secret values are never returned
+    by normal list/detail reads.
     """
+    from automation.secret_refs import has_legacy_literal_secrets, mask_config
+
+    config = playbook.config or {}
     return {
         "_id": str(playbook.id),
         "id": str(playbook.id),
@@ -50,7 +49,10 @@ def playbook_json(playbook: Playbook) -> dict[str, Any]:
         "description": playbook.description,
         "triggerEvent": playbook.trigger_event,
         "isActive": playbook.is_active,
-        "config": playbook.config or {},
+        "config": mask_config(config),
+        # True while a marked field still stores a literal credential. Analysts/operators must
+        # rotate it and replace it with a `${env:...}` reference; a masked read alone is not a fix.
+        "secretsNeedRotation": has_legacy_literal_secrets(config),
         "ownerOrg": str(playbook.owner_org_id),
         "ownerOrgName": playbook.owner_org.name if playbook.owner_org else None,
         "createdAt": _iso(playbook.created_at),

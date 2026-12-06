@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import hashlib
-import re
 from pathlib import Path
 from uuid import uuid4
 
@@ -9,6 +8,8 @@ from django.conf import settings
 from django.core.files.base import ContentFile
 from django.core.files.storage import default_storage
 from django.db import transaction
+from django.db.models import Count, Sum
+from django.db.models.functions import Coalesce
 from django.http import FileResponse
 from rest_framework import status
 from rest_framework.decorators import api_view, renderer_classes
@@ -34,23 +35,22 @@ from ._common import _actor, _as_uuid, _bad, _case_access, _not_found
 
 # Concrete types only. A wildcard like `application/octet-stream` is deliberately absent: it would
 # declare nothing and defeat the content sniff below.
-_ATTACHMENT_ALLOWED_TYPES = frozenset(
-    {
-        "text/plain",
-        "text/csv",
-        "text/markdown",
-        "text/x-python",
-        "application/json",
-        "application/x-ndjson",
-        "application/pdf",
-        "application/zip",
-        "application/xml",
-        "text/xml",
-        "image/png",
-        "image/jpeg",
-        "image/gif",
-    }
-)
+_ATTACHMENT_MIME_EXTENSIONS: dict[str, str] = {
+    "text/plain": ".txt",
+    "text/csv": ".csv",
+    "text/markdown": ".md",
+    "text/x-python": ".py",
+    "application/json": ".json",
+    "application/x-ndjson": ".ndjson",
+    "application/pdf": ".pdf",
+    "application/zip": ".zip",
+    "application/xml": ".xml",
+    "text/xml": ".xml",
+    "image/png": ".png",
+    "image/jpeg": ".jpg",
+    "image/gif": ".gif",
+}
+_ATTACHMENT_ALLOWED_TYPES = frozenset(_ATTACHMENT_MIME_EXTENSIONS)
 
 # Magic-byte signatures for the binary types above. A declared type that has a signature here must
 # match the bytes; a text/JSON/XML type must instead decode as UTF-8 (the fallback in `_sniff`).
@@ -91,17 +91,15 @@ def _safe_attachment_name(raw: str) -> str:
     return name[:255]
 
 
-def _attachment_storage_path(name: str) -> str:
+def _attachment_storage_path(content_type: str) -> str:
     """An opaque, collision-free storage key under the configured prefix.
 
-    The extension comes from the client's name but is re-validated to `[a-z0-9]` and length-capped,
-    so a crafted suffix cannot reintroduce a path separator. The stem is a server-side uuid4, so two
-    uploads of the same name never share a blob and there is nothing for a traversal to climb.
+    The extension comes from the validated content type (never from the client filename),
+    so a crafted suffix cannot reintroduce a path separator. The stem is a server-side
+    uuid4, so two uploads never share a blob.
     """
     prefix = getattr(settings, "ATTACHMENT_STORAGE_PREFIX", "attachments")
-    suffix = Path(name).suffix.lower()
-    if not re.fullmatch(r"\.[a-z0-9]{1,10}", suffix):
-        suffix = ""
+    suffix = _ATTACHMENT_MIME_EXTENSIONS[content_type]
     return f"{prefix}/{uuid4().hex}{suffix}"
 
 
@@ -145,7 +143,7 @@ def case_attachment_list(request: Request, case_id: str) -> Response:
     wrapper `{"attachments": [...]}`, not a bare list. Every file is size-checked and
     content-checked **before** anything is written to storage, so a rejected upload leaves neither a
     blob nor a row (AC6.1-P3-a). The client's filename is stored as `name` only; the blob name is
-    generated server-side.
+    generated server-side with a canonical MIME-derived extension.
     """
     case = _case_access(request, case_id, write=True)
     if case is None:
@@ -153,10 +151,24 @@ def case_attachment_list(request: Request, case_id: str) -> Response:
     uploads = request.FILES.getlist("attachments")
     if not uploads:
         return _bad("attachments is required", {"attachments": ["required"]})
+
     max_bytes = int(getattr(settings, "ATTACHMENT_MAX_BYTES", 25 * 1024 * 1024))
+    max_files_per_request = int(getattr(settings, "ATTACHMENT_MAX_FILES_PER_REQUEST", 20))
+    max_bytes_per_request = int(
+        getattr(settings, "ATTACHMENT_MAX_BYTES_PER_REQUEST", 100 * 1024 * 1024)
+    )
+    max_files_per_case = int(getattr(settings, "ATTACHMENT_MAX_FILES_PER_CASE", 200))
+    max_bytes_per_case = int(getattr(settings, "ATTACHMENT_MAX_BYTES_PER_CASE", 1024**3))
+
+    if len(uploads) > max_files_per_request:
+        return _bad(
+            f"too many attachments: {len(uploads)} exceeds limit {max_files_per_request}",
+            {"attachments": [f"max {max_files_per_request} files per request"]},
+        )
 
     # Phase 1 — validate all of them before a single byte hits permanent storage.
     prepared: list[tuple[str, str, bytes]] = []
+    total_bytes = 0
     for upload in uploads:
         content_type = (upload.content_type or "").split(";")[0].strip().lower()
         if content_type not in _ATTACHMENT_ALLOWED_TYPES:
@@ -170,21 +182,40 @@ def case_attachment_list(request: Request, case_id: str) -> Response:
             return _bad("an empty file is not an attachment", {"attachments": ["empty"]})
         if not _sniff_attachment(content_type, data):
             return _unsupported(f"content does not match declared type {content_type}")
+        total_bytes += len(data)
+        if total_bytes > max_bytes_per_request:
+            return _too_large(f"attachments exceed request limit of {max_bytes_per_request} bytes")
         prepared.append((_safe_attachment_name(upload.name or ""), content_type, data))
 
-    # Phase 2 — write the blobs, then the rows. A failure mid-way deletes every blob written, so a
-    # rejected request cannot strand an unreferenced file in the attachment volume.
+    # Phase 2 — re-check aggregate limits under lock, then write blobs and rows atomically.
     stored: list[str] = []
     attachments: list[Attachment] = []
     try:
         with transaction.atomic():
+            locked_case = Case.objects.select_for_update().get(pk=case.pk)
+            existing = Attachment.objects.filter(case=locked_case).aggregate(
+                count=Count("pk"),
+                total=Coalesce(Sum("size"), 0),
+            )
+            existing_count = int(existing["count"] or 0)
+            existing_bytes = int(existing["total"] or 0)
+            if existing_count + len(prepared) > max_files_per_case:
+                return _bad(
+                    f"case attachment count would exceed limit {max_files_per_case}",
+                    {"attachments": [f"max {max_files_per_case} files per case"]},
+                )
+            if existing_bytes + total_bytes > max_bytes_per_case:
+                return _too_large(
+                    f"case attachments would exceed limit of {max_bytes_per_case} bytes"
+                )
+
             for name, content_type, data in prepared:
                 stored.append(
-                    default_storage.save(_attachment_storage_path(name), ContentFile(data))
+                    default_storage.save(_attachment_storage_path(content_type), ContentFile(data))
                 )
                 attachments.append(
                     Attachment.objects.create(
-                        case=case,
+                        case=locked_case,
                         name=name,
                         content_type=content_type,
                         size=len(data),

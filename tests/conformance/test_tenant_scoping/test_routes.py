@@ -644,6 +644,8 @@ class TestUIRouteEnumerationConformance:
         # ADR-009 org gate, and both are uniform 404s so neither leaks existence). The own-org 200 for
         # an admin, and the cross-org 404 for a foreign admin, are covered by
         # `test_settings_source_mapping.py`.
+        # ui-playbook-reveal is superAdmin-only (break-glass secret reveal); analyst/admin own-org
+        # is also 404 by design, and superAdmin own/cross-org 200 is asserted below.
         admin_only_routes = {
             "ui-settings-agent-access",
             "ui-settings-agent-autonomy",
@@ -651,6 +653,7 @@ class TestUIRouteEnumerationConformance:
             "ui-settings-oauth-binding-list",
             "ui-settings-source-detail",
             "ui-playbook-scripts",
+            "ui-playbook-reveal",
         }
 
         failures = []
@@ -746,6 +749,7 @@ class TestUIRouteEnumerationConformance:
             "ui-playbook-list": {},
             "ui-playbook-detail": {"playbook_id": str(self.playbook1.id)},
             "ui-playbook-edit": {"playbook_id": str(self.playbook1.id)},
+            "ui-playbook-reveal": {"playbook_id": str(self.playbook1.id)},
             "ui-approvals-detail": {"proposal_id": str(self.proposal1.id)},
             "ui-sources-list": {},
             "ui-settings-source-detail": {"source_id": str(self.source1.id)},

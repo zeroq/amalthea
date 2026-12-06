@@ -1,9 +1,9 @@
 # TODO — Amalthea
 
 Open work only. Shipped work and closed-item history live in [`COMPLETED.md`](./COMPLETED.md).
-Last updated: 2026-11-28 — closed the Postgres token reap race harness; deferred follow-ups remain
-open. Latest user-run full suite: **4533 passed, 6 skipped, 15 warnings, 2 subtests passed in
-704.44s**. Targeted verification: SQLite **58 passed, 3 skipped** and Postgres harness **3 passed**.
+Last updated: 2026-12-06 — closed Priority 1 security follow-ups (S3/S5/M3); deferred follow-ups remain
+open. Latest user-run full suite: **4602 passed, 8 skipped, 15 warnings, 2 subtests passed in
+763.08s (0:12:43)**.
 The priority table below is the source of truth for open work.
 
 ---
@@ -15,26 +15,14 @@ hygiene.
 
 | Priority | Item | Description | Impact |
 |----------|------|-------------|--------|
-| **1** | **S3 + S5 + M3 residual** | API login per-account lockout / `XFF` trust; attachment aggregate caps and extension-from-content-type; accepted same-org cleartext playbook secrets awaiting a policy decision. | **Medium (security)** |
-| **2** | **§8.5 — Mutation coverage scope** | Mutation tool, contracts and acceptance bar are undefined. | **None** — engineering hygiene. |
-| **3** | **§14.3 / 14.8 / 14.12 — Alert tag follow-ups** | Idempotency contract, fate of `/alert/{id}/tag/add`, and approval-gated `.swp` history purge. | **Low.** |
-| **4** | **§16.6 — Empty-payload edge** | `{}` renders instead of “No raw data yet.” | **Low.** |
-| **5** | **Fuzzy-similarity deferrals** | Postgres timing/async computation and per-source list-sort configuration. | **Low.** |
-| **6** | **§26 — RDAP enrichment script** | Backlog blocked on Q1–Q5 confirmation. | **Low.** |
+| **1** | **§8.5 — Mutation coverage scope** | Mutation tool, contracts and acceptance bar are undefined. | **None** — engineering hygiene. |
+| **2** | **§14.3 / 14.8 / 14.12 — Alert tag follow-ups** | Idempotency contract, fate of `/alert/{id}/tag/add`, and approval-gated `.swp` history purge. | **Low.** |
+| **3** | **§16.6 — Empty-payload edge** | `{}` renders instead of “No raw data yet.” | **Low.** |
+| **4** | **Fuzzy-similarity deferrals** | Postgres timing/async computation and per-source list-sort configuration. | **Low.** |
+| **5** | **§26 — RDAP enrichment script** | Backlog blocked on Q1–Q5 confirmation. | **Low.** |
 
 ---
 
-## Security follow-ups
-
-- [ ] **S3 — API login hardening.** Add per-account lockout on `POST /api/v1/login` and stop trusting
-  a client-supplied `X-Forwarded-For` header for throttling decisions. Needs a policy decision on
-  lockout thresholds/duration and trusted-proxy configuration before implementation.
-- [ ] **S5 — Attachment aggregate controls.** Add aggregate file-count/byte caps and derive stored
-  extensions from validated content type. Decisions still needed: per-request vs per-case limits,
-  status codes/batch semantics, canonical MIME-to-extension map, display-name behavior, and whether
-  existing blobs are backfilled.
-- [ ] **M3 residual — same-org cleartext secrets.** The tenant-scoping work shipped, but playbook
-  secrets remain visible in cleartext to same-org users. Needs a secret-reference/masking policy.
 
 ## §8 — Standards
 

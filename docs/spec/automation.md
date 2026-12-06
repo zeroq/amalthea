@@ -137,8 +137,12 @@ content. `_subject_label` names the observable for the ledger (else the case).
 `config["action"]` must be one of exactly two:
 
 - `"http"` → `run_http_action(config, values)`: one outbound request to `config["url"]` with the
-  interpolation values; redirects followed manually and capped (`MAX_REDIRECTS = 3`), body truncated
-  to `MAX_OUTPUT_BYTES = 64 KiB` with a `[truncated at …]` marker.
+  interpolation values (`raw_payload` never exposed). Secret-bearing URL/body/header values may be
+  declared via `__secretFields` and stored as `${env:UPPER_SNAKE_VAR}` references; references
+  resolve just-in-time from the environment, missing/invalid references fail closed as `ActionError`,
+  and resolved secret values are redacted from `output_log`/errors. SSRF validation runs after URL
+  resolution; redirects are followed manually and capped (`MAX_REDIRECTS = 3`), body truncated to
+  `MAX_OUTPUT_BYTES = 64 KiB` with a `[truncated at …]` marker.
 - `"python"` → `run_python_action(config, values)`: `config["action_path"]` is resolved by
   `automation.scripts_loader.load_script` to a discovered script in `PLAYBOOK_SCRIPTS_DIR`
   (default: `automation/scripts/`) and invoked as `run(**values)`; an unknown name raises

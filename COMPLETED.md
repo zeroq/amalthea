@@ -2,13 +2,42 @@
 
 Finished work, with the evidence that it actually happened. Open items live in
 [`TODO.md`](./TODO.md).
-Last updated: 2026-11-27
+Last updated: 2026-12-06
 
 Items are only listed here once independently verified. Where code exists but an acceptance criterion
 is still unproven, the item says so explicitly and the verification gap is cross-linked in `TODO.md`.
 
 ---
 
+
+## 2026-12-06 — **Priority 1 security follow-ups closed** (S3, S5, M3)
+
+Plan: `docs/planning/PLAN-2026-11-28-priority-1-security-followups.md`. Verification:
+`docs/verification/VERIFY-2026-12-06-priority-1-security-followups.md`. User-run full suite:
+**4602 passed, 8 skipped, 15 warnings, 2 subtests passed in 763.08s (0:12:43)**.
+
+- [x] **S3 — API login hardening.** `POST /api/v1/login` now enforces per-account+IP lockout in the
+  Django cache (`5 failures / 15 min window / 15 min lockout`, reset on success) with generic
+  responses (`400 AuthenticationError` for bad creds, `429` + `Retry-After` for lockout; no
+  enumeration / remaining-attempts leak). Proxy trust is fail-closed by default (`REMOTE_ADDR`
+  only); `X-Forwarded-For` is trusted only when `AMALTHEA_TRUSTED_PROXY_COUNT>0` and DRF
+  `NUM_PROXIES` is synced. (`identity/ratelimit.py`, `compat/views.py`, settings/docs/tests.)
+- [x] **S5 — Attachment aggregate controls.** Attachment uploads now enforce configurable per-request
+  and per-case file-count/byte caps (defaults `20 files / 100 MiB` per request, `200 files / 1 GiB`
+  per case). Validation happens before permanent storage; a rejected batch is atomic (no stored
+  files/rows). Extensions are derived from validated content type via a fixed allowlist and the
+  stored basename is sanitized (client filename/suffix never selects the storage path). New uploads
+  only; existing blobs unchanged. (`cases/views/attachments.py`, settings/docs/tests, PG race
+  harness.)
+- [x] **M3 residual — playbook secret refs/masking/reveal.** Secret-bearing HTTP playbook config
+  values support strict `${env:UPPER_SNAKE_VAR}` references + `__secretFields` metadata. Normal
+  API/UI reads mask literal secrets (`<redacted>`) while keeping refs visible and flag
+  `secretsNeedRotation`; no raw secret values are returned by normal reads. Masked round-trips
+  preserve stored values. SuperAdmin-only reveal is audited (`playbook.secret_revealed`, field
+  names only) and `Cache-Control: no-store`. Executor resolves refs just-in-time (after SSRF-safe
+  handling), redacts resolved values from logs/errors, and fails closed on missing/invalid refs.
+  Conservative migration `0009_playbook_secret_refs.py` marks/converts only unambiguous
+  env-matched literals; unresolved literals remain masked/flagged for operator rotation.
 ## 1. Specification & decisions
 
 - [x] **TheHive 5.8.0 ground-truth contract extracted**

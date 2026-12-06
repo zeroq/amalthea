@@ -200,6 +200,11 @@ covered above; `NotAuthenticated` ⇒ 401 `AuthenticationError`.
 - Ingest webhook: per-source `wh:src:{slug}` and per-IP `wh:ip:{ip}` cache-keyed sliding windows —
   default 60/min and 300/min respectively (both configurable; 429 `rateLimitExceeded`).
 - DRF global: `AnonRateThrottle` `anon: 100/min`, `UserRateThrottle` `user: 1000/min`.
+- API login (`POST /api/v1/login`): per canonical username + effective client IP lockout. Defaults:
+  5 failures / 15 min window / 15 min lockout, reset on successful login. Malformed credential
+  bodies count under an IP-only sentinel bucket. Client IP uses `REMOTE_ADDR` by default and ignores
+  `X-Forwarded-For` unless `AMALTHEA_TRUSTED_PROXY_COUNT` is configured. Lockout returns a generic
+  `429` with `Retry-After`; bad credentials remain `400`.
 
 ## Settings per environment (`amalthea/settings/{base,dev,test,test_pg,prod}.py`)
 

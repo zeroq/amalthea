@@ -50,6 +50,10 @@ def validate_config(config: object) -> dict[str, list[str]]:
     if action == "http":
         return _validate_http(config)
     if action == "python":
+        from automation.secret_refs import SECRET_FIELDS_KEY
+
+        if SECRET_FIELDS_KEY in config:
+            return {"config": ["secret fields only apply to http actions (url, body, headers)"]}
         return _validate_python(config)
     return {"action": [f"unknown action {action!r}; expected one of {sorted(ACTIONS)}"]}
 
@@ -84,6 +88,16 @@ def _validate_http(config: Mapping[str, Any]) -> dict[str, list[str]]:
 
     if "body" in config and config["body"] is not None and not isinstance(config["body"], str):
         errors["body"] = ["must be a string"]
+
+    # Secret reference metadata/values (M3): only secret-bearing fields may be marked.
+    try:
+        from automation.secret_refs import validate_secret_fields
+
+        for field, messages in validate_secret_fields(config).items():
+            errors.setdefault(field, []).extend(messages)
+    except Exception:
+        # Never fail open on validator internals; report a generic config error.
+        errors.setdefault("config", []).append("secret reference validation failed")
 
     return errors
 

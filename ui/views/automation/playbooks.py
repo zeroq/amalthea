@@ -255,6 +255,18 @@ def playbook_detail(request: HttpRequest, playbook_id: str) -> HttpResponse:
         )
 
     if request.method == "GET":
+        from automation.secret_refs import get_path, is_secret_ref, mask_config, secret_field_paths
+
+        raw_config = playbook.config or {}
+        config = mask_config(raw_config)
+        secret_fields = secret_field_paths(raw_config)
+        masked_fields = [
+            path
+            for path in secret_fields
+            if isinstance(get_path(raw_config, path), str)
+            and get_path(raw_config, path)
+            and not is_secret_ref(get_path(raw_config, path))
+        ]
         visible_cases = Case.objects.filter(case_visible_q(request.user))
         runs_qs = (
             AutomationRun.objects.filter(playbook=playbook, case__in=visible_cases)
@@ -294,6 +306,10 @@ def playbook_detail(request: HttpRequest, playbook_id: str) -> HttpResponse:
             _base_context(
                 request,
                 playbook=playbook,
+                config=config,
+                secret_fields=secret_fields,
+                secrets_need_rotation=bool(masked_fields),
+                can_reveal_secrets=_is_superadmin(request.user),
                 runs=runs,
                 runs_total=runs_total,
                 run_count=run_count,
@@ -383,11 +399,13 @@ def playbook_detail(request: HttpRequest, playbook_id: str) -> HttpResponse:
                 return redirect("ui-playbook-detail", playbook_id=playbook_id)
             config["action_path"] = action_path
 
+    from automation.secret_refs import with_secret_fields
+
     playbook.description = description
     if trigger_event:
         playbook.trigger_event = trigger_event
     playbook.is_active = is_active
-    playbook.config = config
+    playbook.config = with_secret_fields(config, existing=playbook.config or {})
     playbook.save(
         update_fields=["description", "trigger_event", "is_active", "config", "updated_at"]
     )
@@ -413,7 +431,21 @@ def playbook_edit(request: HttpRequest, playbook_id: str) -> HttpResponse:
         raise Http404()
 
     if request.method == "GET":
-        config = playbook.config or {}
+        from automation.secret_refs import get_path, is_secret_ref, mask_config, secret_field_paths
+
+        raw_config = playbook.config or {}
+        config = mask_config(raw_config)
+        secret_fields = secret_field_paths(raw_config)
+        masked_fields = [
+            path
+            for path in secret_fields
+            if isinstance(get_path(raw_config, path), str)
+            and get_path(raw_config, path)
+            and not is_secret_ref(get_path(raw_config, path))
+        ]
+        masked_headers = [
+            path[len("headers.") :] for path in masked_fields if path.startswith("headers.")
+        ]
         # Cached baseline for the no-JS render; the picker refreshes via
         # ui-playbook-scripts when PYTHON is selected (PLAN-2026-11-12-playbook-script-fetch-on-change).
         scripts = discover_scripts()
@@ -444,6 +476,12 @@ def playbook_edit(request: HttpRequest, playbook_id: str) -> HttpResponse:
                 request,
                 playbook=playbook,
                 config=config,
+                secret_fields=secret_fields,
+                secret_fields_csv=",".join(secret_fields),
+                masked_fields_csv=",".join(masked_fields),
+                masked_fields=masked_fields,
+                masked_headers=masked_headers,
+                secrets_need_rotation=bool(masked_fields),
                 trigger_events=sorted(TRIGGER_EVENTS),
                 actions=ACTIONS,
                 http_methods=HTTP_METHODS,
@@ -456,8 +494,9 @@ def playbook_edit(request: HttpRequest, playbook_id: str) -> HttpResponse:
     if request.user.role not in ("admin", "superAdmin"):
         return render(request, "ui/404.html", status=404)
 
-    # Parse and validate config using shared helper
-    config, error = _parse_playbook_config(request.POST)
+    # Parse and validate config using shared helper (existing config makes masked fields
+    # round-trip without clobbering stored secrets).
+    config, error = _parse_playbook_config(request.POST, playbook.config)
     if error:
         messages.error(request, error)
         return redirect("ui-playbook-edit", playbook_id=playbook_id)
@@ -481,6 +520,70 @@ def playbook_edit(request: HttpRequest, playbook_id: str) -> HttpResponse:
 
     messages.success(request, f"Playbook '{playbook.name}' updated.")
     return redirect("ui-playbook-detail", playbook_id=playbook_id)
+
+
+@login_required
+@require_GET
+def playbook_reveal_secrets(request: HttpRequest, playbook_id: str) -> HttpResponse:
+    """SuperAdmin-only raw view of a playbook's secret fields (audited, never cached).
+
+    Normal reads only ever see `${env:...}` references or `<redacted>`. This endpoint exists for
+    break-glass rotation: it resolves references just-in-time, records an audit row naming the
+    fields (never the values), and forbids caching at every layer.
+    """
+    import os
+
+    from automation.secret_refs import get_path, is_secret_ref, parse_secret_ref, secret_field_paths
+    from identity.audit import record_playbook_secret_reveal
+
+    if not _is_superadmin(request.user):
+        # Same uniform refusal as the rest of the UI: no existence oracle.
+        return render(request, "ui/404.html", status=404)
+
+    playbook = _resolve_playbook_ui(playbook_id, request.user)
+    if playbook is None:
+        raise Http404()
+
+    paths = secret_field_paths(playbook.config or {})
+    fields: list[dict[str, str]] = []
+    missing_fields: list[str] = []
+    for path in paths:
+        value = get_path(playbook.config or {}, path)
+        if not isinstance(value, str) or not value:
+            continue
+        if is_secret_ref(value):
+            name = parse_secret_ref(value)
+            resolved = os.environ.get(name) if name else None
+            if resolved is None:
+                missing_fields.append(path)
+                continue
+            value = resolved
+        fields.append({"path": path, "value": value})
+
+    record_playbook_secret_reveal(
+        request,
+        actor=request.user,
+        playbook=playbook,
+        field_names=paths,
+    )
+
+    fragment = request.headers.get("HX-Request") == "true"
+    template = "ui/_playbook_reveal_body.html" if fragment else "ui/playbook_reveal.html"
+    response = render(
+        request,
+        template,
+        _base_context(
+            request,
+            playbook=playbook,
+            fields=fields,
+            missing_fields=missing_fields,
+        ),
+    )
+    response["Cache-Control"] = "no-store"
+    response["Pragma"] = "no-cache"
+    response["Referrer-Policy"] = "no-referrer"
+    response["X-Content-Type-Options"] = "nosniff"
+    return response
 
 
 @not_viewer

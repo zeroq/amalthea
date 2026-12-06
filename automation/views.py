@@ -159,12 +159,14 @@ def _create_playbook(request: Request) -> Response:
     if not isinstance(is_active, bool):
         return _bad("isActive is not valid", {"isActive": ["must be a boolean"]})
 
+    from automation.secret_refs import with_secret_fields
+
     playbook = Playbook.objects.create(
         name=name[:200],
         description=str(payload.get("description") or ""),
         trigger_event=str(payload.get("triggerEvent") or "").strip(),
         is_active=is_active,
-        config=dict(payload["config"]),
+        config=with_secret_fields(payload["config"]),
         owner_org=request.user.org,
     )
     return Response(playbook_json(playbook), status=status.HTTP_201_CREATED)
@@ -304,7 +306,9 @@ def _update_playbook(playbook: Playbook, request: Request) -> Response:
         config_errors = validate_config(payload["config"])
         if config_errors:
             return _bad("config is not valid", config_errors)
-        playbook.config = dict(payload["config"])
+        from automation.secret_refs import with_secret_fields
+
+        playbook.config = with_secret_fields(payload["config"], existing=playbook.config or {})
         fields.append("config")
 
     if not fields:

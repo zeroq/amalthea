@@ -59,6 +59,7 @@ from .automation import (
     playbook_detail,
     playbook_edit,
     playbook_list,
+    playbook_reveal_secrets,
     playbook_run,
     playbook_scripts,
 )
@@ -368,6 +369,7 @@ __all__ = [
     "playbook_detail",
     "playbook_edit",
     "playbook_list",
+    "playbook_reveal_secrets",
     "playbook_run",
     "playbook_scripts",
     "rejected_observable_promote",

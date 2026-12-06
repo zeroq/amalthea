@@ -191,15 +191,19 @@ class TestPlaybookRoundTripHTTP:
         # Timeout
         assert 'value="15.5"' in content
 
-        # Headers rendered in order (dict preserves insertion order)
+        # Headers rendered in order (dict preserves insertion order). Credential headers (M3)
+        # are masked: the value input is empty with a "leave blank to keep" marker, while an
+        # unrelated header keeps its visible value.
         assert 'name="header_key_0"' in content
         assert 'value="Authorization"' in content
         assert 'name="header_val_0"' in content
-        assert 'value="Bearer token"' in content
+        assert "Stored secret — leave blank to keep" in content
+        assert 'value="Bearer token"' not in content
         assert 'name="header_key_1"' in content
         assert 'value="X-Custom"' in content
         assert 'name="header_val_1"' in content
         assert 'value="value"' in content
+        assert 'name="secret_fields" value="headers.Authorization"' in content
 
         # Body - auto-escaped in the textarea (browser decodes entities on display, so the
         # analyst still sees and re-submits the original string; raw HTML is never emitted).

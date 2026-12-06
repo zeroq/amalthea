@@ -974,6 +974,12 @@ def test_non_string_credentials_are_the_same_400_never_a_500(
         # property of this test instead of of whatever `settings/base.py` currently says.
         "DEFAULT_THROTTLE_RATES": {"anon": "100/min", "user": "1000/min"},
     },
+    # Isolate the global DRF AnonRateThrottle from the new API login lockout
+    # (S3).  Without this override the lockout at 5/15m would trigger on the 6th
+    # failed attempt and prevent the test from reaching the 101st request.
+    LOGIN_RATE_LIMIT_ATTEMPTS=999,
+    LOGIN_RATE_LIMIT_WINDOW=900,
+    LOGIN_RATE_LIMIT_LOCKOUT=900,
     # Unknown usernames still run `set_password()` once so the response time cannot enumerate
     # accounts. With the production Argon2 hasher that costs ~1s per attempt, so 101 attempts
     # span more than the throttle's 60s window and older requests age out before the limit is

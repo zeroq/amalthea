@@ -10,6 +10,9 @@ AC-b   download returns the original filename + content type and the bytes hash
        to the recorded sha256.
 AC-c   a foreign organisation cannot upload, download or delete (404); no
        credentials is 401.
+AC-d   S5 aggregate caps: per-request and per-case file-count/byte limits
+       reject the whole batch atomically (zero rows, zero blobs), and the
+       stored blob suffix comes from the validated content type.
 =====  =====================================================================
 
 `MEDIA_ROOT` is redirected to a per-test tmp dir so the suite never writes into the repository's
@@ -107,8 +110,10 @@ def test_empty_upload_is_rejected_and_writes_nothing(api: APIClient, analyst: Us
     assert not Attachment.objects.filter(case=case).exists()
 
 
-def test_batch_upload_is_partial_when_one_file_is_invalid(api: APIClient, analyst: User) -> None:
-    """Batch boundary: a bad file must not poison a valid file in same request."""
+def test_batch_upload_is_atomic_when_one_file_is_invalid(
+    api: APIClient, analyst: User, settings: Any
+) -> None:
+    """Invalid file rejects the whole batch: no rows, no blobs."""
     case = _owned_case(analyst.org)
     response = api.post(
         f"/api/v1/case/{case.id}/attachments",
@@ -123,12 +128,9 @@ def test_batch_upload_is_partial_when_one_file_is_invalid(api: APIClient, analys
         format="multipart",
     )
 
-    assert response.status_code in (201, 207, 415), response.content
-    assert not Attachment.objects.filter(case=case, name="bad.bin").exists()
-    if response.status_code == 201:
-        names = {a["name"] for a in response.json().get("attachments", [])}
-        assert "ok.txt" in names
-        assert Attachment.objects.filter(case=case, name="ok.txt").exists()
+    assert response.status_code == 415, response.content
+    assert Attachment.objects.filter(case=case).count() == 0
+    assert not (Path(settings.MEDIA_ROOT) / "attachments").exists()
 
 
 def test_a_disallowed_content_type_is_415(api: APIClient, analyst: User) -> None:
@@ -165,6 +167,8 @@ def test_a_traversal_filename_is_stored_sanitised(
     assert attachment.name == "passwd.txt"
     assert attachment.path.startswith("attachments/")
     assert ".." not in attachment.path
+    # Canonical extension comes from content type, not client filename.
+    assert attachment.path.endswith(".txt")
     # And the blob is genuinely inside MEDIA_ROOT, not beside it.
     blob = (Path(settings.MEDIA_ROOT) / attachment.path).resolve()
     assert blob.is_file()
@@ -258,7 +262,140 @@ def test_the_surface_is_401_without_credentials(anonymous_api: APIClient) -> Non
         (f"/api/v1/case/{case_id}/attachment/{attachment_id}", "delete"),
     ):
         response = getattr(anonymous_api, method)(path, {}, format="json")
-        assert response.status_code == 401, f"{method.upper()} {path} -> {response.status_code}"
+        assert response.status_code == 401, (path, method, response.content)
+
+
+def test_request_file_count_at_cap_is_accepted(
+    api: APIClient, analyst: User, settings: Any
+) -> None:
+    settings.ATTACHMENT_MAX_FILES_PER_REQUEST = 2
+    case = _owned_case(analyst.org)
+    response = api.post(
+        f"/api/v1/case/{case.id}/attachments",
+        {
+            "attachments": [
+                SimpleUploadedFile("a.txt", b"a", content_type="text/plain"),
+                SimpleUploadedFile("b.txt", b"b", content_type="text/plain"),
+            ]
+        },
+        format="multipart",
+    )
+    assert response.status_code == 201, response.content
+    assert len(response.json()["attachments"]) == 2
+    assert Attachment.objects.filter(case=case).count() == 2
+
+
+def test_request_file_count_cap_rejects_whole_batch_atomically(
+    api: APIClient, analyst: User, settings: Any
+) -> None:
+    settings.ATTACHMENT_MAX_FILES_PER_REQUEST = 2
+    case = _owned_case(analyst.org)
+    response = api.post(
+        f"/api/v1/case/{case.id}/attachments",
+        {
+            "attachments": [
+                SimpleUploadedFile("a.txt", b"a", content_type="text/plain"),
+                SimpleUploadedFile("b.txt", b"b", content_type="text/plain"),
+                SimpleUploadedFile("c.txt", b"c", content_type="text/plain"),
+            ]
+        },
+        format="multipart",
+    )
+    assert response.status_code == 400, response.content
+    assert Attachment.objects.filter(case=case).count() == 0
+    assert not (Path(settings.MEDIA_ROOT) / "attachments").exists()
+
+
+def test_request_byte_cap_at_boundary_is_accepted(
+    api: APIClient, analyst: User, settings: Any
+) -> None:
+    settings.ATTACHMENT_MAX_BYTES = 10
+    settings.ATTACHMENT_MAX_BYTES_PER_REQUEST = 12
+    case = _owned_case(analyst.org)
+    response = api.post(
+        f"/api/v1/case/{case.id}/attachments",
+        {
+            "attachments": [
+                SimpleUploadedFile("a.txt", b"123456", content_type="text/plain"),
+                SimpleUploadedFile("b.txt", b"123456", content_type="text/plain"),
+            ]
+        },
+        format="multipart",
+    )
+    assert response.status_code == 201, response.content
+    assert len(response.json()["attachments"]) == 2
+    assert Attachment.objects.filter(case=case).count() == 2
+
+
+def test_request_byte_cap_rejects_whole_batch_atomically(
+    api: APIClient, analyst: User, settings: Any
+) -> None:
+    settings.ATTACHMENT_MAX_BYTES = 10
+    settings.ATTACHMENT_MAX_BYTES_PER_REQUEST = 12
+    case = _owned_case(analyst.org)
+    response = api.post(
+        f"/api/v1/case/{case.id}/attachments",
+        {
+            "attachments": [
+                SimpleUploadedFile("a.txt", b"12345678", content_type="text/plain"),
+                SimpleUploadedFile("b.txt", b"12345678", content_type="text/plain"),
+            ]
+        },
+        format="multipart",
+    )
+    assert response.status_code == 413, response.content
+    assert Attachment.objects.filter(case=case).count() == 0
+    assert not (Path(settings.MEDIA_ROOT) / "attachments").exists()
+
+
+def test_case_file_count_cap_rejects_batch(api: APIClient, analyst: User, settings: Any) -> None:
+    settings.ATTACHMENT_MAX_FILES_PER_CASE = 2
+    case = _owned_case(analyst.org)
+    first = _upload(api, case, "a.txt", b"a", "text/plain")
+    second = _upload(api, case, "b.txt", b"b", "text/plain")
+    assert first.status_code == 201
+    assert second.status_code == 201
+
+    third = _upload(api, case, "c.txt", b"c", "text/plain")
+    assert third.status_code == 400, third.content
+    assert Attachment.objects.filter(case=case).count() == 2
+
+
+def test_case_byte_cap_at_boundary_is_accepted(
+    api: APIClient, analyst: User, settings: Any
+) -> None:
+    settings.ATTACHMENT_MAX_BYTES = 10
+    settings.ATTACHMENT_MAX_BYTES_PER_CASE = 10
+    case = _owned_case(analyst.org)
+    first = _upload(api, case, "a.txt", b"12345678", "text/plain")
+    assert first.status_code == 201
+
+    second = _upload(api, case, "b.txt", b"12", "text/plain")
+    assert second.status_code == 201, second.content
+    assert Attachment.objects.filter(case=case).count() == 2
+
+
+def test_case_byte_cap_rejects_batch(api: APIClient, analyst: User, settings: Any) -> None:
+    settings.ATTACHMENT_MAX_BYTES = 10
+    settings.ATTACHMENT_MAX_BYTES_PER_CASE = 10
+    case = _owned_case(analyst.org)
+    first = _upload(api, case, "a.txt", b"12345678", "text/plain")
+    assert first.status_code == 201
+
+    second = _upload(api, case, "b.txt", b"123", "text/plain")
+    assert second.status_code == 413, second.content
+    assert Attachment.objects.filter(case=case).count() == 1
+
+
+def test_storage_extension_comes_from_content_type_not_client_name(
+    api: APIClient, analyst: User
+) -> None:
+    case = _owned_case(analyst.org)
+    response = _upload(api, case, "evil.exe", b"hello", "text/plain")
+    assert response.status_code == 201, response.content
+    attachment = Attachment.objects.get(case=case)
+    assert attachment.name == "evil.exe"
+    assert attachment.path.endswith(".txt")
 
 
 def test_an_attachment_reached_through_the_wrong_case_is_404(api: APIClient, analyst: User) -> None:

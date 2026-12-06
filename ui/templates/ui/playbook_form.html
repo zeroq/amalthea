@@ -13,6 +13,15 @@
 <div class="card">
   <form method="post" class="stack">
     {% csrf_token %}
+    <input type="hidden" name="secret_fields" value="{{ secret_fields_csv|default:'' }}">
+    <input type="hidden" name="masked_fields" value="{{ masked_fields_csv|default:'' }}">
+
+    {% if secrets_need_rotation %}
+    <p class="notice notice-warn" role="note">
+      This playbook stores a literal secret. It is masked here and in the API; rotate it and
+      replace it with a <code>${env:UPPER_SNAKE_VAR}</code> reference.
+    </p>
+    {% endif %}
 
     <div class="meta-inline">
       <label for="id_name">Name</label>
@@ -57,7 +66,7 @@
     <div id="http-fields" class="hidden">
       <div class="meta-inline">
         <label for="id_url">URL <span class="dim">(templated; use {observable}, {case}, {case_id}, etc.)</span></label>
-        <input type="url" id="id_url" name="url" placeholder="https://api.example.com/lookup/{observable}" value="{{ config.url|default:'' }}">
+        <input type="url" id="id_url" name="url" placeholder="{% if 'url' in masked_fields %}Stored secret URL — leave blank to keep{% else %}https://api.example.com/lookup/{observable}{% endif %}" value="{% if 'url' in masked_fields %}{% else %}{{ config.url|default:'' }}{% endif %}">
       </div>
 
       <div class="meta-inline">
@@ -82,7 +91,11 @@
             {% for key, val in header_items %}
             <div class="field-row">
               <input type="text" name="header_key_{{ forloop.counter0 }}" value="{{ key }}" placeholder="Header name">
+              {% if key in masked_headers %}
+              <input type="text" class="field-wide" name="header_val_{{ forloop.counter0 }}" value="" placeholder="Stored secret — leave blank to keep">
+              {% else %}
               <input type="text" class="field-wide" name="header_val_{{ forloop.counter0 }}" value="{{ val }}" placeholder="Header value">
+              {% endif %}
               <button type="button" class="btn remove-header">Remove</button>
             </div>
             {% endfor %}
@@ -104,7 +117,7 @@
 
       <div class="meta-inline">
         <label for="id_http_body">Request body (templated)</label>
-        <textarea id="id_http_body" name="http_body" rows="4" placeholder='{"key": "{observable}"}'>{% if config.body %}{{ config.body }}{% endif %}</textarea>
+        <textarea id="id_http_body" name="http_body" rows="4" placeholder="{% if 'body' in masked_fields %}Stored secret body — leave blank to keep{% else %}{&quot;key&quot;: &quot;{observable}&quot;}{% endif %}">{% if 'body' in masked_fields %}{% elif config.body %}{{ config.body }}{% endif %}</textarea>
       </div>
     </div>
 
