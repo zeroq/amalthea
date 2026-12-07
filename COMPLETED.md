@@ -10,6 +10,26 @@ is still unproven, the item says so explicitly and the verification gap is cross
 ---
 
 
+## 2026-12-07 — **§14.12 `.swp` blob purged from public history**
+
+- [x] **14.12 — Historical editor swap file purged.** The blob
+  `f05ca7b8d9e09301070aa0f66ddcafe6b761b5e4` at `ui/views/.alerts.py.swp` (added pre-rewrite in
+  `505cc3ab`, deleted in `b21e2753`) was removed from every commit with
+  `git filter-branch --index-filter 'git rm --cached --ignore-unmatch ui/views/.alerts.py.swp' -- main`
+  (281 commits rewritten). The working tree is byte-identical to the pre-rewrite HEAD (empty
+  `git diff`). New `main` HEAD: `52e9f760`; force-pushed
+  `d4051b15...52e9f760 main -> main (forced update)` with `--force-with-lease`. Verification:
+  `git rev-list --objects origin/main | grep -i '\\.swp'` → no matches; `git ls-remote origin` and
+  local HEAD both `52e9f760`.
+  - A local-only pre-rewrite bundle is at
+    `$TMPDIR/opencode/amalthea-pre-swp-purge-d4051b15.bundle` (not pushed).
+  - **Caveat:** the pre-existing local `refs/stash` still references the old blob (never pushed);
+    dropping it would lose stashed work, so it was left intact.
+  - **Caveat:** every commit SHA referenced in older docs/verification reports is now stale, and
+    GitHub may serve unreferenced objects by SHA until its GC (or GitHub Support) clears them.
+  - **Coordination:** all clones/forks must `git fetch --all && git reset --hard origin/main`
+    (or re-clone); stale copies will otherwise re-introduce the old history on a push.
+
 ## 2026-12-07 — **§14.3/14.8 tag API cleanup + §12.12 similarity deferrals**
 
 Plan + ACs + failure modes: `docs/planning/PLAN-2026-12-06-alert-tag-and-canonicalization-followups.md`.

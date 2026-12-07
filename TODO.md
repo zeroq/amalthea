@@ -1,8 +1,8 @@
 # TODO — Amalthea
 
 Open work only. Shipped work and closed-item history live in [`COMPLETED.md`](./COMPLETED.md).
-Last updated: 2026-12-07 — closed §14.3/14.8 (tag API cleanup) and §12.12 (lazy Similar tab + per-source
-scalar-list preservation).
+Last updated: 2026-12-07 — closed §14.12 (`.swp` history purge; public `main` rewritten). §14 is now fully
+closed.
 Latest user-run full suite: **4624 passed, 8 skipped, 15 warnings, 2 subtests passed in 715.18s (0:11:55)**
 The priority table below is the source of truth for open work.
 
@@ -16,8 +16,7 @@ hygiene.
 | Priority | Item | Description | Impact |
 |----------|------|-------------|--------|
 | **1** | **§8.5 — Mutation coverage scope** | Mutation tool, contracts and acceptance bar are undefined. | **None** — engineering hygiene. |
-| **2** | **§14.12 — `.swp` history purge** | Approval-gated rewrite of public `main`; requires explicit maintainer sign-off. | **Low.** |
-| **3** | **§26 — RDAP enrichment script** | Backlog blocked on Q1–Q5 confirmation. | **Low.** |
+| **2** | **§26 — RDAP enrichment script** | Backlog blocked on Q1–Q5 confirmation. | **Low.** |
 
 ---
 
@@ -30,12 +29,7 @@ hygiene.
 
 ## §14 — Alert tag follow-ups
 
-### P3 — polish and housekeeping
-
-- [ ] **14.12 — Purge the historical editor swap file.** `*.swp` is committed in `.gitignore`
-  (`8fb33229`) and no swap files are tracked, but a `.swp` blob (`a54d3f2c…`) remains in git history.
-  Purging rewrites 72+ commits on public `main`; requires explicit maintainer/user approval and
-  coordination before following `SECURITY.md`.
+Closed 2026-12-07 (§14.3, §14.8, §14.12). See `COMPLETED.md`.
 
 
 
