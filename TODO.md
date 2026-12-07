@@ -1,8 +1,7 @@
 # TODO — Amalthea
 
 Open work only. Shipped work and closed-item history live in [`COMPLETED.md`](./COMPLETED.md).
-Last updated: 2026-12-07 — closed §14.12 (`.swp` history purge; public `main` rewritten). §14 is now fully
-closed.
+Last updated: 2026-12-07 — open work only; §14 is fully closed and recorded in [`COMPLETED.md`](./COMPLETED.md).
 Latest user-run full suite: **4624 passed, 8 skipped, 15 warnings, 2 subtests passed in 715.18s (0:11:55)**
 The priority table below is the source of truth for open work.
 
@@ -26,10 +25,6 @@ hygiene.
 - [ ] **8.5 — Extend mutation coverage to the remaining contract assertions.** `Low` — Postponed
   2026-11-23: scope is not clearly defined (which mutation tool, which contracts, what acceptance
   bar). Revisit only with a concrete contract-assertion gap or mutation-testing target.
-
-## §14 — Alert tag follow-ups
-
-Closed 2026-12-07 (§14.3, §14.8, §14.12). See `COMPLETED.md`.
 
 
 
