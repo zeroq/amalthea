@@ -10,6 +10,40 @@ is still unproven, the item says so explicitly and the verification gap is cross
 ---
 
 
+## 2026-12-07 — **§26 RDAP domain lookup enrichment playbook**
+
+Plan + acceptance criteria + resolved Q1–Q5 decisions: `TODO.md` §26 (removed on close).
+Verification: `docs/verification/VERIFY-2026-12-07-rdap-domain-lookup.md` — **Pass**, 8/8 ACs,
+0 deviations, plus a post-verification security addendum. Committed `b29f242d`
+(`feat(automation): RDAP domain lookup enrichment`); pushed `bcc70f0d..b29f242d`.
+Full suite is user-owned; the latest user-run baseline is 4654 passed (this module adds 2 tests, so
+the next full run should report 4656).
+
+- [x] **T1 — Script.** `automation/scripts/rdap_domain_lookup.py` normalises the observable to a
+  lowercase hostname, gates on `observable_type == "domain"` (non-domain → short skip line, no
+  network), performs an HTTPS RDAP lookup, and returns a bounded summary (registrar, created/expiry,
+  computed age, status). Malformed/missing data yields a compact failure line, never a traceback.
+- [x] **T2 — Network safety.** Fixed IANA bootstrap host (`https://data.iana.org/rdap/dns.json`);
+  RDAP base hosts come only from that document and an HTTPS allowlist. HTTPS-only, credentials
+  refused, redirects refused, 10 s timeout, 512 KiB body cap, `assert_safe_url` defense-in-depth.
+  The observable value is never used as a URL host, so it cannot target an internal address.
+- [x] **T3 — Delivery + tests.** Seeded **inactive** `"RDAP domain lookup"` playbook in the default
+  org (`automation/migrations/0010_seed_rdap_playbook.py`, `trigger_event="observable.created"`,
+  `action_path="rdap_domain_lookup"`); operators activate it per deployment. 27 offline
+  conformance tests (`tests/conformance/test_rdap_domain_lookup.py`) cover discovery, the seeded
+  playbook, the type gate, normalisation, success summary, `enrichment_data["rdap"]` merge
+  (existing keys preserved), failure-note paths, and the SSRF/allowlist guards — all with mocked
+  HTTP and no live network.
+- [x] **T4 — Docs.** `docs/spec/automation.md` documents the new interpolation names
+  (`observable_id`, `playbook_org_id`), the seeded example, the enrichment merge, the failure-note
+  policy, and the no-secrets rule.
+- [x] **Security follow-ups (post-verification).** Adopted a tenant guard on the enrichment write
+  (`playbook_org_id` must match the observable's org) and sanitized the unsafe-URL error so a
+  resolved private address is never surfaced. Rejected swallowing `observable.save` failures
+  (a dropped write should surface as a Failed run). R11 probes confirmed both new tests fail when
+  their guard is removed. `make check` green; module 27 passed.
+
+
 ## 2026-12-07 — **§14.12 `.swp` blob purged from public history**
 
 - [x] **14.12 — Historical editor swap file purged.** The blob
