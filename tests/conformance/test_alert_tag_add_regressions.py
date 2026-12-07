@@ -201,27 +201,29 @@ def test_duplicate_names_are_deduplicated(client, alert):
 
 
 def test_api_duplicate_tag_names_are_deduplicated(api, alert):
-    response = api.post(
-        reverse("alert-tag-add", kwargs={"alert_id": str(alert.id)}),
-        {"tags": ["duplicate", "duplicate"]},
-        format="json",
-    )
-
-    assert response.status_code == 201
+    """POST /alert/{id}/tag is idempotent and dedupes repeated names (§14.3)."""
+    url = reverse("alert-tag-link", kwargs={"alert_id": str(alert.id)})
+    first = api.post(url, {"tags": ["duplicate", "duplicate"]}, format="json")
+    assert first.status_code == 200
     assert Tag.objects.filter(name="duplicate").count() == 1
     assert AlertTagLink.objects.filter(alert=alert, tag__name="duplicate").count() == 1
 
+    # Re-linking the same tag is a no-op (idempotent), not an error.
+    second = api.post(url, {"tags": ["duplicate"]}, format="json")
+    assert second.status_code == 200
+    assert AlertTagLink.objects.filter(alert=alert, tag__name="duplicate").count() == 1
 
-@pytest.mark.parametrize("body", [[], ["tag"]])
-def test_api_tag_add_rejects_non_object_body_with_400(api, alert, body):
+
+@pytest.mark.parametrize("body", [[], ["tag"], {}])
+def test_api_tag_link_rejects_missing_tags_with_400(api, alert, body):
     response = api.post(
-        reverse("alert-tag-add", kwargs={"alert_id": str(alert.id)}),
+        reverse("alert-tag-link", kwargs={"alert_id": str(alert.id)}),
         body,
         format="json",
     )
 
     assert response.status_code == 400
-    assert response.json().get("message") == "Request body must be a JSON object"
+    assert response.json().get("message") == "tags is required"
 
 
 # ── Legacy UUID field rejection ───────────────────────────────────────
@@ -314,14 +316,15 @@ def test_api_tag_endpoints_share_alert_observability(api, alert):
     ).exists()
 
 
-def test_api_tag_add_is_audited(api, alert):
+def test_api_tag_add_via_link_is_audited(api, alert):
+    """Idempotent add via POST /alert/{id}/tag is audited (§14.8 removed /tag/add)."""
     response = api.post(
-        reverse("alert-tag-add", kwargs={"alert_id": str(alert.id)}),
+        reverse("alert-tag-link", kwargs={"alert_id": str(alert.id)}),
         {"tags": ["dedicated-api-audit"]},
         format="json",
     )
 
-    assert response.status_code == 201
+    assert response.status_code == 200
     audit = AuditLog.objects.get(
         action="alert.tags_added", target_type="Alert", target_id=str(alert.id)
     )

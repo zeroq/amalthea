@@ -12,7 +12,7 @@ from .observables import alert_observable_add
 from .procedures import alert_procedure_create as alert_procedure_create
 from .procedures import alert_procedures_create as alert_procedures_create
 from .statuses import alert_status_collection, alert_status_detail
-from .tags import alert_tag_add, alert_tag_link
+from .tags import alert_tag_link
 
 __all__ = [
     "alert_comment_list",
@@ -24,6 +24,5 @@ __all__ = [
     "alert_raw",
     "alert_status_collection",
     "alert_status_detail",
-    "alert_tag_add",
     "alert_tag_link",
 ]
