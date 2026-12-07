@@ -1,9 +1,9 @@
 # TODO — Amalthea
 
 Open work only. Shipped work and closed-item history live in [`COMPLETED.md`](./COMPLETED.md).
-Last updated: 2026-12-06 — closed §16.6 empty-payload edge; deferred follow-ups remain open.
-Latest user-run full suite: **4602 passed, 8 skipped, 15 warnings, 2 subtests passed in 763.08s (0:12:43)**
-(prior run; a fresh full-suite run was in progress when §16.6 was recorded).
+Last updated: 2026-12-07 — closed §14.3/14.8 (tag API cleanup) and §12.12 (lazy Similar tab + per-source
+scalar-list preservation).
+Latest user-run full suite: **4624 passed, 8 skipped, 15 warnings, 2 subtests passed in 715.18s (0:11:55)**
 The priority table below is the source of truth for open work.
 
 ---
@@ -16,9 +16,8 @@ hygiene.
 | Priority | Item | Description | Impact |
 |----------|------|-------------|--------|
 | **1** | **§8.5 — Mutation coverage scope** | Mutation tool, contracts and acceptance bar are undefined. | **None** — engineering hygiene. |
-| **2** | **§14.3 / 14.8 / 14.12 — Alert tag follow-ups** | Idempotency contract, fate of `/alert/{id}/tag/add`, and approval-gated `.swp` history purge. | **Low.** |
-| **3** | **Fuzzy-similarity deferrals** | Postgres timing/async computation and per-source list-sort configuration. | **Low.** |
-| **4** | **§26 — RDAP enrichment script** | Backlog blocked on Q1–Q5 confirmation. | **Low.** |
+| **2** | **§14.12 — `.swp` history purge** | Approval-gated rewrite of public `main`; requires explicit maintainer sign-off. | **Low.** |
+| **3** | **§26 — RDAP enrichment script** | Backlog blocked on Q1–Q5 confirmation. | **Low.** |
 
 ---
 
@@ -29,25 +28,7 @@ hygiene.
   2026-11-23: scope is not clearly defined (which mutation tool, which contracts, what acceptance
   bar). Revisit only with a concrete contract-assertion gap or mutation-testing target.
 
-## §12.12 — Fuzzy-similarity deferrals
-
-- [ ] **12.12-perf — Postgres timing and async/cached computation.** Bounds shipped, but Postgres
-  timing measurement and async/cached Similar-tab computation were explicitly deferred.
-- [ ] **12.12-sort-config — per-source list-sort configuration.** Scalar-list sorting can collapse
-  order-significant arrays; per-source configuration remains a future decision.
-
 ## §14 — Alert tag follow-ups
-
-### P2 — correctness and API contract
-
-- [ ] **14.3 — Reconcile the documented idempotency with the actual 400.**
-  The add endpoint documentation claims re-linking an existing tag is a no-op, but the API returns
-  400 for an existing name. Choose one contract: true idempotency returning 201/the unchanged tag
-  set, or document the 400 as intentional. Add a test pinning the decision.
-- [ ] **14.8 — Decide the fate of the redundant `/alert/{id}/tag/add` endpoint.** The route is
-  undocumented, unused by the UI (which posts to the UI view), and duplicates POST-on-`/tag`.
-  Prefer removing it unless a consumer needs it; if kept, document it and add it to the API/test
-  contract. If removed, update `tests/conformance/test_tenant_scoping/` route enumeration.
 
 ### P3 — polish and housekeeping
 

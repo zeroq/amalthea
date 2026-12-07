@@ -2,13 +2,42 @@
 
 Finished work, with the evidence that it actually happened. Open items live in
 [`TODO.md`](./TODO.md).
-Last updated: 2026-12-06
+Last updated: 2026-12-07
 
 Items are only listed here once independently verified. Where code exists but an acceptance criterion
 is still unproven, the item says so explicitly and the verification gap is cross-linked in `TODO.md`.
 
 ---
 
+
+## 2026-12-07 — **§14.3/14.8 tag API cleanup + §12.12 similarity deferrals**
+
+Plan + ACs + failure modes: `docs/planning/PLAN-2026-12-06-alert-tag-and-canonicalization-followups.md`.
+User-run full suite: **4624 passed, 8 skipped, 15 warnings, 2 subtests passed in 715.18s (0:11:55)**.
+
+- [x] **14.3 / 14.8 — Single idempotent alert-tag add contract.** Removed the redundant,
+  undocumented `POST /api/v1/alert/{id}/tag/add` view, route and re-export
+  (`alerts/views/tags.py`, `alerts/urls.py`, `alerts/views/__init__.py`). `POST /alert/{id}/tag`
+  (`alert_tag_link`) is the sole add contract: re-linking an existing tag is a 200 no-op returning
+  the current tag set; missing `tags` → 400 `tags is required`; additions are audited. Route
+  enumeration updated (`tests/conformance/test_tenant_scoping/test_routes.py`); contract tests
+  reworked in `tests/conformance/test_alert_tag_add_regressions.py`.
+- [x] **12.12-perf — Lazy-only, synchronous alert Similar tab.** `alert_detail` computes
+  `alerts_similar_to_alert` only when `?tab=similar` is requested; the default load defers to the
+  lazy fragment and shows a `…` badge until it loads (`ui/views/alerts.py`,
+  `ui/templates/ui/alert_detail.html`, `ui/static/ui/tabs.js`). Case-detail tab unchanged.
+  Failure modes pinned by `tests/conformance/test_alert_similar_tab.py` (default load does not call
+  the helper; deep link computes once and fills the badge).
+- [x] **12.12-sort-config — Per-source scalar-list order preservation.** New optional
+  `mapping_config["canonicalization"]["preserve_scalar_list_paths"]` (limited JSONPath subset
+  `$`, `.name`, `$['k']`, `[*]`, `.*`; max 100). Default behavior unchanged (scalar lists sorted).
+  Validation in `ingest/mapping/config.py` (top-level only; rejected inside submappings so ingest
+  and backfill cannot diverge). Ingest reads the source-level section
+  (`ingest/pipeline.py`); `backfill_alert_ssdeep --source <slug|uuid>` recomputes one feed with its
+  rules while a mixed run honors each feed (`alerts/management/commands/backfill_alert_ssdeep.py`).
+  Evidence: `tests/conformance/test_alert_canonicalization_preserve.py` (14 tests) covering the
+  default, preserve-on-path, save-time validation, ingest wiring and source-scoped backfill.
+  **Note:** the numeric p95 Postgres SLO is a measurement follow-up, not asserted in code.
 
 ## 2026-12-06 — **§16.6 empty-payload edge decided** (alert/source raw payload)
 
