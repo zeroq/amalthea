@@ -272,10 +272,21 @@
     }
 
     function connect() {
+      var pingTimer = null;
       socket = new WebSocket(url);
+
+      function pingPresence() {
+        if (socket.readyState !== WebSocket.OPEN) return;
+        socket.send(JSON.stringify({ type: "presence_ping" }));
+      }
+
       socket.addEventListener("open", function () {
         backoff = 1000;
         socket.send(JSON.stringify({ type: "sync", after: anchor() }));
+        // Join is intentionally silent (it must not precede ledger events), so
+        // ask the room for a count now and keep it fresh while we are connected.
+        pingPresence();
+        pingTimer = setInterval(pingPresence, 30000);
       });
       socket.addEventListener("message", function (event) {
         var message;
@@ -287,6 +298,10 @@
         handle(message);
       });
       socket.addEventListener("close", function (event) {
+        if (pingTimer !== null) {
+          clearInterval(pingTimer);
+          pingTimer = null;
+        }
         if (RETRY_STOP_CODES.indexOf(event.code) !== -1) return;
         setTimeout(connect, backoff);
         backoff = Math.min(backoff * 2, BACKOFF_MAX);
