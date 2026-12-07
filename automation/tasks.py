@@ -80,12 +80,20 @@ def _interpolation_values(run: Any) -> dict[str, Any]:
     Deliberately narrow. An `http` action gets `observable` (the triggering artifact) and `case`; it
     does **not** get the whole `raw_payload`. That payload is adversary-controlled and often large,
     and a template field is an interpolation sink — handing it the entire payload would make every
-    outbound request carry attacker-chosen content by default.
+    outbound request carry attacker-chosen content by default. `observable_id` is the row's UUID, not
+    telemetry; it lets a trusted script write enrichment back to the exact triggering observable.
+    `playbook_org_id` is the owning org, so that write can be refused if the id is cross-org.
     """
     values: dict[str, Any] = {"run_id": str(run.id), "playbook": run.playbook_name}
+    # The playbook's org is the expected owner of any row a script writes back to. Exposing it
+    # (a UUID, not telemetry) lets a trusted script refuse a cross-org id as defense-in-depth.
+    values["playbook_org_id"] = str(run.playbook.owner_org_id)
     if run.triggered_by_observable_id:
         observable = run.triggered_by_observable
         values["observable"] = observable.normalized_data
+        # The id lets a trusted script enrich the exact row the run was triggered by without
+        # exposing raw telemetry or trusting a value supplied by the playbook.
+        values["observable_id"] = str(observable.id)
         values["observable_type"] = observable.data_type.name
     if run.case_id:
         values["case"] = run.case.number

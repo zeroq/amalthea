@@ -124,9 +124,9 @@ which is what makes Celery's at-least-once delivery safe without a lock.
 
 Deliberately narrow — an action's templates may reference only:
 
-`run_id`, `playbook`, and (when triggered by an observable) `observable` (`normalized_data`),
-`observable_type` (`data_type.name`); and (when the run has a case) `case` (`case.number`),
-`case_id`.
+`run_id`, `playbook`, `playbook_org_id` (the owning org); and (when triggered by an observable)
+`observable` (`normalized_data`), `observable_id` (the row UUID), `observable_type`
+(`data_type.name`); and (when the run has a case) `case` (`case.number`), `case_id`.
 
 **`raw_payload` is never exposed** — it is adversary-controlled telemetry and a playbook template is
 an interpolation sink; handing it over would make every outbound request carry attacker-chosen
@@ -180,6 +180,8 @@ result live (see [`realtime.md`](./realtime.md)).
 `tests/conformance/test_mvp_loop_automation.py` (ingest→escalate→extract→automate→ledger),
 `test_automation_executor.py` (SSRF/schemes, script lookup, truncation, interpolation
 names), `test_playbook_scripts_loader.py` (discovery, identity, skip-on-error, path-escape guard),
+`test_rdap_domain_lookup.py` (offline RDAP success/failure, domain validation, allowlist/no-redirect
+guards),
 `test_indexes.py` (`ar_pending_idx` is a **Plan** index),
 `tests/conformance/test_tenant_scoping.py` (`playbook_run` cross-tenant 404), `test_playbook_authoring.py`
 (role gating). Deviation register:
@@ -220,3 +222,17 @@ loading live in `automation/scripts_loader.py`; the design and its trust boundar
 and exposes no upload or in-app editor. Loading uses an explicit path from the folder scan; no
 `Playbook` row is ever imported or evaluated, and a script that fails to import is skipped and
 reported rather than crashing discovery.
+
+**Shipped example — `rdap_domain_lookup`** (added 2026-12-07, §26): for a `domain` observable,
+`run(**values)` fetches the IANA RDAP DNS bootstrap and then the published RDAP endpoint, returning a
+bounded plain-text summary (registrar, registration/expiry dates, computed domain age, status) and
+merging a structured block under `Observable.enrichment_data["rdap"]` (existing enrichment keys are
+preserved). The write is refused if the observable's org does not match `playbook_org_id`, as
+defense-in-depth on top of the dispatcher's tenant scoping. A migration seeds an **inactive** `"RDAP domain lookup"` playbook in the default
+organisation (`trigger_event="observable.created"`, `config.action_path="rdap_domain_lookup"`); the
+operator activates it per deployment. The only hosts contacted are the fixed IANA bootstrap host and
+the HTTPS RDAP hosts that document publishes — the observable value is **never** used as a URL host;
+HTTP, credentials, redirects, and oversized bodies are refused. Non-domain observables return a short
+skip line and write nothing. A failed lookup does **not** fail the run: it stores
+`enrichment_data["rdap"] = {"ok": false, "error": …}` and returns a compact note, which the feedback
+loop appends to the case timeline. The script embeds no secret and reads no configuration.

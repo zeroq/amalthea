@@ -1,8 +1,8 @@
 # TODO — Amalthea
 
 Open work only. Shipped work and closed-item history live in [`COMPLETED.md`](./COMPLETED.md).
-Last updated: 2026-12-07 — open work only; §14 is fully closed and recorded in [`COMPLETED.md`](./COMPLETED.md).
-Latest user-run full suite: **4624 passed, 8 skipped, 15 warnings, 2 subtests passed in 715.18s (0:11:55)**
+Last updated: 2026-12-07 — §26 implemented, verified (Pass, 8/8 ACs) and security-hardened; awaiting commit/push. §14 closed.
+Latest user-run full suite: **4654 passed, 8 skipped, 15 warnings, 2 subtests passed in 710.62s (0:11:50)**
 The priority table below is the source of truth for open work.
 
 ---
@@ -15,7 +15,7 @@ hygiene.
 | Priority | Item | Description | Impact |
 |----------|------|-------------|--------|
 | **1** | **§8.5 — Mutation coverage scope** | Mutation tool, contracts and acceptance bar are undefined. | **None** — engineering hygiene. |
-| **2** | **§26 — RDAP enrichment script** | Backlog blocked on Q1–Q5 confirmation. | **Low.** |
+| **2** | **§26 — RDAP enrichment script** | Implemented and verified (Pass, 8/8 ACs); security follow-ups adopted; awaiting commit/push. | **Low.** |
 
 ---
 
@@ -30,7 +30,7 @@ hygiene.
 
 ## §26. Enrichment playbook script — RDAP domain lookup (added 2026-11-24)
 
-Status: **BACKLOG — open questions below; defaults proposed, not yet confirmed.**
+Status: **IMPLEMENTED + VERIFIED 2026-12-07 (Pass, 8/8 ACs; 27 tests). Security audit follow-ups adopted (tenant guard, sanitized error). Awaiting commit/push.**
 Scope: one deploy-only script plus tests/docs; no schema, API, or UI change.
 
 ### 26.1 Summary
@@ -79,19 +79,27 @@ registration status — via the existing `AutomationRun.output_log` → case tim
   and record the resolved answers from §26.5 here.
   - **AC4.1:** Docs describe how to configure the playbook and the no-secrets rule.
 
-### 26.5 Open questions (defaults proposed, unconfirmed)
+### 26.5 Resolved decisions (operator answers, 2026-12-07)
 
-1. **Q1 — Delivery:** script only, or also add a seeded inactive playbook? Default: **script only**.
-2. **Q2 — Output:** plain-text `output_log` summary, or structured `enrichment_data` JSON?
-   Default: **plain text only**; structured storage needs a separate write path.
-3. **Q3 — RDAP discovery:** IANA DNS bootstrap + allowlisted RDAP host, or a public resolver such
-   as `rdap.org`? Default: **IANA bootstrap + allowlist**.
-4. **Q4 — Type scope:** `domain` only, or also `fqdn` / `url`? Default: **`domain` only**.
-5. **Q5 — Failure policy:** return a short failure line and keep the run `Success`, or raise
-   `ActionError` so the run is `Failed`? Default: **raise `ActionError`** for lookup/parse failure;
-   simple skip line for non-domain observables.
+1. **Q1 — Delivery:** script **plus** a seeded **inactive** `"RDAP domain lookup"` playbook in the
+   default organisation (`trigger_event="observable.created"`). Operators activate it per deployment.
+2. **Q2 — Output:** **enrich the observable** — merge a structured block under
+   `Observable.enrichment_data["rdap"]` (preserving existing keys) and still return the plain-text
+   summary for `output_log`/timeline.
+3. **Q3 — RDAP discovery:** IANA DNS bootstrap + HTTPS host allowlist. Confirmed.
+4. **Q4 — Type scope:** `domain` only. Confirmed.
+5. **Q5 — Failure policy:** do **not** fail the run. Save a note that the lookup failed — store
+   `enrichment_data["rdap"] = {"ok": false, "error": …, "checked_at": …}` and return a compact
+   failure line that the feedback loop appends to the case timeline.
 
-### 26.6 Next action
+### 26.6 Verification and next action
 
-Confirm or correct Q1–Q5, then implement T1→T4 in order. Record any deviation from the answers in
-this section before merge.
+- Independent verification: **Pass** — 8/8 ACs met, 0 deviations. Report:
+  `docs/verification/VERIFY-2026-12-07-rdap-domain-lookup.md`.
+- Security audit follow-ups (post-verification addendum in the same report): adopted a tenant guard on
+  the enrichment write (`playbook_org_id`) and sanitized the unsafe-URL error; rejected swallowing
+  `observable.save` failures. R11 probes confirmed both new tests fail when their guard is removed.
+- Module tests: **27 passed** (`tests/conformance/test_rdap_domain_lookup.py`); `make check` green.
+
+Next action: commit and push (operator approval required), then move §26 to `COMPLETED.md` with the
+test/command evidence. The full suite is user-owned; the next run should report 4656 tests.
