@@ -22,7 +22,7 @@ from typing import Any
 from django.db import transaction
 from django.utils import timezone
 
-from alerts.hashing import compute_payload_ssdeep
+from alerts.hashing import compute_payload_ssdeep, preserve_scalar_list_paths_from_config
 from alerts.models import Alert, AlertStatus
 from identity.models import Organisation
 from ingest.models import IngestionSource
@@ -125,8 +125,19 @@ def store_ingested_alert(
 
     status = _resolve_default_status(warnings)
 
-    # Compute SSDEEP hash for fuzzy similarity (only on create, via defaults)
-    payload_ssdeep = compute_payload_ssdeep(summary or "", payload)
+    # Compute SSDEEP hash for fuzzy similarity (only on create, via defaults).
+    # Per-source scalar-list preservation is a source-level property (never a
+    # submapping's), so it is read from `ingestion_source.mapping_config`, exactly
+    # where the rehash/backfill command reads it — keeping ingest and backfill in
+    # agreement. API/imported alerts (no source) use the default (sort scalar lists).
+    preserve_paths = (
+        preserve_scalar_list_paths_from_config(ingestion_source.mapping_config)
+        if ingestion_source is not None
+        else ()
+    )
+    payload_ssdeep = compute_payload_ssdeep(
+        summary or "", payload, preserve_scalar_list_paths=preserve_paths
+    )
 
     with transaction.atomic():
         alert, created = Alert.objects.get_or_create(

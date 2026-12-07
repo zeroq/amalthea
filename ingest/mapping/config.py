@@ -38,6 +38,8 @@ MAX_PATHS_PER_FIELD: Final[int] = 8
 MAX_FIELDS: Final[int] = 20
 MAX_SUBMAPPINGS: Final[int] = 50
 MAX_SUBMAPPING_KEY_LEN: Final[int] = 100
+#: Cap on per-source scalar-list preservation rules (12.12-sort-config).
+MAX_CANON_PATHS: Final[int] = 100
 
 
 @dataclass(frozen=True)
@@ -175,6 +177,44 @@ def read_rules(mapping_config: Any) -> dict[str, dict[str, Any]]:
     return rules
 
 
+def _validate_canonicalization(mapping_config: dict[str, Any]) -> list[str]:
+    """Validate the optional `canonicalization` section (12.12-sort-config).
+
+    Present in both legacy and v2 configs so a source's preserve rules are held
+    to one schema. Absent section = current behavior (sort scalar lists).
+    """
+    errors: list[str] = []
+    canon = mapping_config.get("canonicalization")
+    if canon is None:
+        return errors
+    if not isinstance(canon, dict):
+        return ["canonicalization must be a JSON object"]
+    preserve = canon.get("preserve_scalar_list_paths")
+    if preserve is None:
+        return errors
+    if not isinstance(preserve, list):
+        return ["canonicalization.preserve_scalar_list_paths must be a list"]
+    if len(preserve) > MAX_CANON_PATHS:
+        errors.append(
+            f"canonicalization.preserve_scalar_list_paths: at most {MAX_CANON_PATHS} paths"
+        )
+    # Late import: keeps this pure module's import graph free of Django at load
+    # time; validated whenever Django is configured (every real caller).
+    from alerts.hashing import is_supported_preserve_path
+
+    for i, item in enumerate(preserve):
+        where = f"canonicalization.preserve_scalar_list_paths[{i}]"
+        if not isinstance(item, str) or not item.strip():
+            errors.append(f"{where}: must be a non-empty string")
+        elif not item.strip().startswith("$"):
+            errors.append(f"{where}: {item!r} must start with $")
+        elif not is_supported_preserve_path(item):
+            errors.append(
+                f"{where}: {item!r} is not a supported JSONPath (use $.a.b, $['k'], [*], .*)"
+            )
+    return errors
+
+
 def validate_config(mapping_config: Any) -> list[str]:
     """Return human-readable errors for `mapping_config`, or `[]` when it is acceptable.
 
@@ -194,6 +234,7 @@ def validate_config(mapping_config: Any) -> list[str]:
     from ..observable_rules import validate_observables
 
     errors.extend(validate_observables(mapping_config))
+    errors.extend(_validate_canonicalization(mapping_config))
 
     # --- Validate submappings (v2-only) ------------------------------------
     submappings = mapping_config.get("submappings")
@@ -229,6 +270,13 @@ def validate_config(mapping_config: Any) -> list[str]:
                             # Nested submappings are not supported
                             errors.append(
                                 f"submappings.{key}: nested submappings are not supported"
+                            )
+                        elif value.get("canonicalization") is not None:
+                            # Preserve rules belong to the source's top-level config
+                            # (so ingest and backfill read the same section); a
+                            # submapping-local copy would silently diverge.
+                            errors.append(
+                                f"submappings.{key}: canonicalization is only allowed at the top level"
                             )
                         else:
                             # Recursively validate as a v2 config; prefix errors with submapping key
@@ -312,4 +360,5 @@ def validate_config(mapping_config: Any) -> list[str]:
             for name, level in severity_maps.items():
                 if not isinstance(level, int) or isinstance(level, bool) or not 1 <= level <= 4:
                     errors.append(f"value_maps.severity: {name!r} must map to 1-4 (got {level!r})")
+
     return errors

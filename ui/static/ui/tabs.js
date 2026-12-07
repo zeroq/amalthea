@@ -87,6 +87,13 @@ function activateTab(tab, push) {
           panel.dataset.loaded = "true";
           // Remove lazy-src to prevent any future attempts
           delete panel.dataset.lazySrc;
+          // Update the tab badge count (lazy Similar tab defers count until loaded).
+          var count = fresh.getAttribute("data-similar-count");
+          if (count !== null) {
+            var tab = tablist.querySelector('[aria-controls="' + panelId + '"]');
+            var badge = tab ? tab.querySelector(".badge") : null;
+            if (badge) badge.textContent = count;
+          }
         }
       })
       .catch(function () {

@@ -332,6 +332,43 @@ class TestDetailTab:
         assert f'data-lazy-src="{lazy_url}"' in _panel(html, "similar")
         assert "hidden" in _panel(html, "similar")[:200]
 
+    def test_default_load_defers_similarity_compute(self) -> None:
+        """§12.12-perf: the default detail load must not run the SSDEEP/Jaccard helper.
+
+        Failure mode: if the eager call is restored, the mock records a call on the
+        default path and the badge shows a number instead of the deferred marker.
+        """
+        org = _org("OrgDeferred")
+        analyst = _user("analyst", org)
+        source = _alert(org, "source", ssdeep="")
+        _alert(org, "candidate", ssdeep="")
+
+        with mock.patch("ui.views.alerts.alerts_similar_to_alert", return_value=([], 3)) as helper:
+            response = _client(analyst).get(
+                reverse("ui-alert-detail", kwargs={"alert_id": source.id})
+            )
+
+        helper.assert_not_called()
+        html = response.content.decode()
+        # The Similar tab badge is deferred until the lazy fragment loads.
+        assert '<span class="badge">…</span>' in html
+
+    def test_similar_deep_link_computes_once_and_fills_badge(self) -> None:
+        """§12.12-perf: an explicit ?tab=similar still computes server-side (no-JS path)."""
+        org = _org("OrgDeepLink")
+        analyst = _user("analyst", org)
+        source = _alert(org, "source", ssdeep="")
+        _alert(org, "candidate", ssdeep="")
+
+        with mock.patch("ui.views.alerts.alerts_similar_to_alert", return_value=([], 3)) as helper:
+            response = _client(analyst).get(
+                reverse("ui-alert-detail", kwargs={"alert_id": source.id}) + "?tab=similar"
+            )
+
+        helper.assert_called_once()
+        html = response.content.decode()
+        assert '<span class="badge">3</span>' in html
+
     def test_invalid_tab_falls_back_to_general(self) -> None:
         org = _org("OrgInvalidTab")
         analyst = _user("analyst", org)

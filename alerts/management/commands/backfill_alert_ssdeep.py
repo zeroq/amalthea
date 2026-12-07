@@ -9,11 +9,14 @@ from __future__ import annotations
 
 from typing import Any
 
+from django.core.exceptions import ValidationError
 from django.core.management.base import BaseCommand, CommandError, CommandParser
+from django.db.models import QuerySet
 
-from alerts.hashing import compute_payload_ssdeep
+from alerts.hashing import compute_payload_ssdeep, preserve_scalar_list_paths_from_config
 from alerts.models import Alert
 from identity.models import Organisation
+from ingest.models import IngestionSource
 
 
 class Command(BaseCommand):
@@ -38,6 +41,14 @@ class Command(BaseCommand):
             help="Organisation name or UUID to limit backfill to a single org",
         )
         parser.add_argument(
+            "--source",
+            type=str,
+            help=(
+                "IngestionSource slug (or UUID) to limit backfill. Only ingestion-source alerts "
+                "are affected; use with --force after changing canonicalization.preserve_scalar_list_paths."
+            ),
+        )
+        parser.add_argument(
             "--dry-run",
             action="store_true",
             help="Compute hashes but do not write to database",
@@ -56,9 +67,27 @@ class Command(BaseCommand):
             ),
         )
 
+    @staticmethod
+    def _resolve_source(sources: QuerySet[IngestionSource], spec: str) -> IngestionSource:
+        """Resolve `--source` by UUID first, then by slug (unique per org)."""
+        try:
+            return sources.get(pk=spec)
+        except (IngestionSource.DoesNotExist, ValueError, ValidationError):
+            pass
+        matches = list(sources.filter(slug=spec)[:2])
+        if not matches:
+            raise CommandError(f"IngestionSource not found: {spec}")
+        if len(matches) > 1:
+            raise CommandError(
+                f"IngestionSource slug {spec!r} is ambiguous across organisations; "
+                "add --org to disambiguate"
+            )
+        return matches[0]
+
     def handle(self, *args: Any, **options: Any) -> None:
         batch_size = options["batch_size"]
         org_spec = options["org"]
+        source_spec = options["source"]
         dry_run = options["dry_run"]
         force = options["force"]
         clear_on_failure = options["clear_on_failure"]
@@ -79,8 +108,24 @@ class Command(BaseCommand):
                     raise CommandError(f"Organisation not found: {org_spec}") from exc
             qs = qs.filter(owner_org=org)
 
+        # Resolve --source (12.12-sort-config): a source-scoped run recomputes only
+        # that feed's alerts with that feed's canonicalization rules, which is the
+        # documented recovery path after editing preserve_scalar_list_paths.
+        source = None
+        if source_spec:
+            sources = IngestionSource.objects.all()
+            if org_spec:
+                sources = sources.filter(organisation=org)
+            source = self._resolve_source(sources, source_spec)
+            qs = qs.filter(ingestion_source=source)
+
         if not force:
             qs = qs.filter(payload_ssdeep="")
+
+        # If no source is pinned, alerts from different feeds need their own
+        # preservation rules. Join the FK and cache by source id to stay one query.
+        if source is None:
+            qs = qs.select_related("ingestion_source")
 
         # Order by PK for consistent iteration
         qs = qs.order_by("pk")
@@ -100,6 +145,27 @@ class Command(BaseCommand):
         skipped = 0
         cleared = 0
 
+        # Preserve-path lookup. Pinned source: compute once. Otherwise cache per
+        # source id so a mixed run does not refetch or reparse each config.
+        pinned_preserve = (
+            preserve_scalar_list_paths_from_config(source.mapping_config)
+            if source is not None
+            else ()
+        )
+        preserve_cache: dict[Any, tuple[str, ...]] = {}
+
+        def preserve_for(alert: Alert) -> tuple[str, ...]:
+            if source is not None:
+                return pinned_preserve
+            feed = alert.ingestion_source
+            if feed is None:
+                return ()
+            cached = preserve_cache.get(feed.pk)
+            if cached is None:
+                cached = preserve_scalar_list_paths_from_config(feed.mapping_config)
+                preserve_cache[feed.pk] = cached
+            return cached
+
         # Use iterator to avoid loading all objects into memory
         for alert in qs.iterator(chunk_size=batch_size):
             processed += 1
@@ -107,7 +173,9 @@ class Command(BaseCommand):
             # Compute hash
             summary = alert.summary or ""
             payload = alert.raw_payload or {}
-            new_hash = compute_payload_ssdeep(summary, payload)
+            new_hash = compute_payload_ssdeep(
+                summary, payload, preserve_scalar_list_paths=preserve_for(alert)
+            )
 
             if new_hash:
                 if alert.payload_ssdeep != new_hash:

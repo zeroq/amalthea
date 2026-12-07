@@ -97,13 +97,152 @@ def _is_scalar(value: Any) -> bool:
     return not isinstance(value, (dict, list, tuple))
 
 
-def _canonicalize(obj: Any, *, volatile_keys: frozenset[str], drop_value_patterns: bool) -> Any:
+_PATH_SEGMENT_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_-]*")
+
+
+def _child_path(path: str, key: str) -> str:
+    """JSONPath-like child path for a dict key."""
+    if _PATH_SEGMENT_RE.fullmatch(key):
+        return f"{path}.{key}"
+    escaped = key.replace("\\", "\\\\").replace("'", "\\'")
+    return f"{path}['{escaped}']"
+
+
+def _list_item_path(path: str) -> str:
+    return f"{path}[*]"
+
+
+def _tokenize_path(path: str) -> list[str] | None:
+    """Tokenize a limited JSONPath subset (`$`, `.name`, `['name']`, `[*]`, `.*`).
+
+    Returns None for unsupported syntax so callers can fail closed (no match).
+    """
+    if not isinstance(path, str) or not path.startswith("$"):
+        return None
+    tokens: list[str] = ["$"]
+    i = 1
+    while i < len(path):
+        ch = path[i]
+        if ch == ".":
+            i += 1
+            if i < len(path) and path[i] == "*":
+                tokens.append("*")
+                i += 1
+                continue
+            m = _PATH_SEGMENT_RE.match(path, i)
+            if not m:
+                return None
+            tokens.append(m.group(0))
+            i = m.end()
+            continue
+        if ch == "[":
+            if path.startswith("[*]", i):
+                tokens.append("[*]")
+                i += 3
+                continue
+            m = re.match(r"\['((?:\\\\.|[^'\\\\])*)'\]", path[i:])
+            if not m:
+                return None
+            raw = m.group(1)
+            try:
+                tokens.append(bytes(raw, "utf-8").decode("unicode_escape"))
+            except Exception:
+                tokens.append(raw.replace("\\'", "'").replace("\\\\", "\\"))
+            i += len(m.group(0))
+            continue
+        return None
+    return tokens
+
+
+def is_supported_preserve_path(path: str) -> bool:
+    """Whether `path` uses the limited JSONPath subset accepted by preserve rules.
+
+    Public so save-time validation (ingest.mapping.config) rejects a path the
+    hasher would silently ignore, instead of letting it match nothing forever.
+    """
+    return isinstance(path, str) and _tokenize_path(path.strip()) is not None
+
+
+def _compile_preserve_paths(paths: Any) -> tuple[tuple[str, ...], ...]:
+    """Compile preserve-scalar-list path rules into token tuples.
+
+    Invalid entries are ignored here (validation is the save-time guard); ignored
+    entries fail closed by never matching.
+    """
+    if not paths:
+        return ()
+    compiled: list[tuple[str, ...]] = []
+    for raw in paths:
+        if not isinstance(raw, str) or not raw.strip():
+            continue
+        tokens = _tokenize_path(raw.strip())
+        if tokens is None:
+            continue
+        compiled.append(tuple(tokens))
+    return tuple(compiled)
+
+
+def _path_matches(path: str, compiled_patterns: tuple[tuple[str, ...], ...]) -> bool:
+    if not compiled_patterns:
+        return False
+    tokens = _tokenize_path(path)
+    if tokens is None:
+        return False
+    for pattern in compiled_patterns:
+        if len(pattern) != len(tokens):
+            continue
+        ok = True
+        for pat, tok in zip(pattern, tokens, strict=True):
+            if pat == "*":
+                if tok == "[*]":
+                    ok = False
+                    break
+                continue
+            if pat != tok:
+                ok = False
+                break
+        if ok:
+            return True
+    return False
+
+
+def preserve_scalar_list_paths_from_config(mapping_config: Any) -> tuple[str, ...]:
+    """Read per-source scalar-list preservation rules from a mapping config.
+
+    12.12-sort-config (decision b): per-JSON-path rules, configured on the
+    ingestion source mapping config. Default is empty => current behavior
+    (sort scalar lists). Only ingestion-source alerts use this.
+    """
+    if not isinstance(mapping_config, dict):
+        return ()
+    canon = mapping_config.get("canonicalization")
+    if not isinstance(canon, dict):
+        return ()
+    raw = canon.get("preserve_scalar_list_paths")
+    if not isinstance(raw, list):
+        return ()
+    out: list[str] = []
+    for item in raw:
+        if isinstance(item, str) and item.strip() and item.strip().startswith("$"):
+            out.append(item.strip())
+    return tuple(out)
+
+
+def _canonicalize(
+    obj: Any,
+    *,
+    volatile_keys: frozenset[str],
+    drop_value_patterns: bool,
+    path: str = "$",
+    preserve_paths: tuple[tuple[str, ...], ...] = (),
+) -> Any:
     """Recursively canonicalize a JSON-serializable object.
 
     - Drops keys whose normalized name is volatile (built-in or configured)
     - Optionally drops scalar string values matching UUID/timestamp/epoch patterns
     - Sorts dict keys
-    - Sorts lists whose elements are ALL scalars (documented trade-off: FIND-12)
+    - Sorts lists whose elements are ALL scalars (documented trade-off: FIND-12),
+      unless the list path matches a per-source preserve rule (12.12-sort-config)
     - Recurses into lists of containers (dicts), preserving order after
       canonicalizing each element
     """
@@ -116,19 +255,30 @@ def _canonicalize(obj: Any, *, volatile_keys: frozenset[str], drop_value_pattern
             if drop_value_patterns and _is_volatile_scalar(value):
                 continue
             result[key] = _canonicalize(
-                value, volatile_keys=volatile_keys, drop_value_patterns=drop_value_patterns
+                value,
+                volatile_keys=volatile_keys,
+                drop_value_patterns=drop_value_patterns,
+                path=_child_path(path, str(key)),
+                preserve_paths=preserve_paths,
             )
         # Sort keys for deterministic output
         return {k: result[k] for k in sorted(result.keys())}
     elif isinstance(obj, (list, tuple)):
+        item_path = _list_item_path(path)
         canonicalized = [
             _canonicalize(
-                item, volatile_keys=volatile_keys, drop_value_patterns=drop_value_patterns
+                item,
+                volatile_keys=volatile_keys,
+                drop_value_patterns=drop_value_patterns,
+                path=item_path,
+                preserve_paths=preserve_paths,
             )
             for item in obj
         ]
-        # Sort only if all elements are scalars
-        if all(_is_scalar(item) for item in canonicalized):
+        # Sort only if all elements are scalars (default), unless this path is preserved.
+        if all(_is_scalar(item) for item in canonicalized) and not _path_matches(
+            path, preserve_paths
+        ):
             try:
                 return sorted(canonicalized)
             except TypeError:
@@ -138,20 +288,23 @@ def _canonicalize(obj: Any, *, volatile_keys: frozenset[str], drop_value_pattern
     return obj
 
 
-def canonicalize_payload(payload: Any) -> str:
+def canonicalize_payload(payload: Any, *, preserve_scalar_list_paths: Any = ()) -> str:
     """Canonicalize a payload and serialize to deterministic JSON string.
 
     Args:
         payload: Any JSON-serializable object (typically a dict from raw_payload).
+        preserve_scalar_list_paths: JSONPath-like paths of scalar lists whose
+            original order must be preserved (12.12-sort-config, per ingestion source).
 
     Returns:
         Deterministic JSON string with sorted keys, no whitespace, volatile
-        keys/values removed, and scalar lists sorted.
+        keys/values removed, and scalar lists sorted (unless preserved by path).
     """
     canonical = _canonicalize(
         payload,
         volatile_keys=_active_volatile_keys(),
         drop_value_patterns=bool(getattr(settings, "ALERT_FUZZY_VOLATILE_VALUE_PATTERNS", True)),
+        preserve_paths=_compile_preserve_paths(preserve_scalar_list_paths),
     )
     return json.dumps(
         canonical,
@@ -203,7 +356,9 @@ def _max_json_depth(obj: Any) -> int:
     return max_depth
 
 
-def compute_payload_ssdeep(summary: str, payload: Any) -> str:
+def compute_payload_ssdeep(
+    summary: str, payload: Any, *, preserve_scalar_list_paths: Any = ()
+) -> str:
     """Compute an SSDEEP-compatible hash of the canonicalized alert content.
 
     The hash is computed from: summary + canonicalized payload.
@@ -220,6 +375,8 @@ def compute_payload_ssdeep(summary: str, payload: Any) -> str:
     Args:
         summary: Alert summary.
         payload: Raw payload dict (from alert.raw_payload).
+        preserve_scalar_list_paths: JSONPath-like paths of scalar lists whose
+            original order must be preserved (per-source 12.12-sort-config).
 
     Returns:
         SSDEEP hash string, or "" if not computable.
@@ -236,7 +393,9 @@ def compute_payload_ssdeep(summary: str, payload: Any) -> str:
         return ""
 
     try:
-        canonical_text = canonicalize_payload(payload)
+        canonical_text = canonicalize_payload(
+            payload, preserve_scalar_list_paths=preserve_scalar_list_paths
+        )
         # Build the full text to hash: summary + canonical payload (title excluded)
         parts = []
         if summary:

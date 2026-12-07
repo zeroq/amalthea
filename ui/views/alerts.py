@@ -254,10 +254,6 @@ def alert_detail(request: HttpRequest, alert_id: str) -> HttpResponse:
     )
     alert_tags = Tag.objects.filter(id__in=existing_tag_ids).order_by("name")
 
-    # Similar alerts tab helper
-    similar_matches, similar_total = alerts_similar_to_alert(alert, user=request.user)
-    similar_alerts = _similar_display_rows(similar_matches)
-
     # Available tags: global Tag catalog, excluding those already on the alert,
     # ordered by name, capped at PICKER_PAGE_SIZE with truncation flag.
     # Mirrors case detail picker parity (Q1 resolved: global catalog, no org scoping).
@@ -272,12 +268,27 @@ def alert_detail(request: HttpRequest, alert_id: str) -> HttpResponse:
     tabs = [
         {"slug": "general", "label": "General"},
         {"slug": "observables", "label": "Observables"},
-        {"slug": "similar", "label": "Similar", "count": similar_total},
+        {"slug": "similar", "label": "Similar", "count": None},
         {"slug": "raw-data", "label": "Raw data"},
     ]
     active_tab = request.GET.get("tab", "general")
     if active_tab not in {t["slug"] for t in tabs}:
         active_tab = "general"
+
+    # §12.12-perf: lazy-only sync for the alert Similar tab (alert tab only).
+    # Compute similarity only when the Similar tab is explicitly requested
+    # (direct ?tab=similar deep link / no-JS navigation). The default detail load
+    # defers to the lazy fragment endpoint so we don't pay SSDEEP+Jaccard cost on
+    # every alert view.
+    if active_tab == "similar":
+        similar_matches, similar_total = alerts_similar_to_alert(alert, user=request.user)
+        similar_alerts = _similar_display_rows(similar_matches)
+    else:
+        similar_alerts = []
+        similar_total = None
+    for tab in tabs:
+        if tab["slug"] == "similar":
+            tab["count"] = similar_total
 
     return render(
         request,

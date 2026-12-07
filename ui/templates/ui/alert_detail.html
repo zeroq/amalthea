@@ -40,7 +40,7 @@
         <span class="badge">{{ alert_observables|length }}</span>
       {% endif %}
       {% if tab.slug == "similar" %}
-        <span class="badge">{{ tab.count }}</span>
+        <span class="badge">{% if tab.count is not None %}{{ tab.count }}{% else %}…{% endif %}</span>
       {% endif %}
     </a>
   {% endfor %}
