@@ -7,8 +7,40 @@ Last updated: 2026-12-07
 Items are only listed here once independently verified. Where code exists but an acceptance criterion
 is still unproven, the item says so explicitly and the verification gap is cross-linked in `TODO.md`.
 
----
+## 2026-12-07 — **§8.5 Mutation coverage for behaviour contracts**
 
+Plan: `docs/planning/PLAN-2026-12-07-mutation-coverage.md` (Approach A only — extend the in-repo R11
+mechanism, no mutation tool). Verification:
+`docs/verification/VERIFY-2026-12-07-mutation-coverage.md` — **Pass**, 33/33 ACs, 5 deviations
+accepted with residual risk recorded. Committed `4156bac3`
+(`test(conformance): enforce R11 for behaviour contracts`). No application code changed.
+
+Operator decisions: initial set = the 8 critical contracts; future tool-tier bar (recorded, not
+built) = zero surviving mutants on changed lines.
+
+- [x] **T1 — Self-verifying helper.** `tests/conformance/_behaviour_mutation.py` patches a dotted
+  target (longest importable module prefix, so module functions and manager methods both work),
+  asserts the patch landed, restores inherited attributes with `delattr`, and raises
+  `MUTATION DID NOT LAND` / `MUTATION DID NOT RESTORE` on failure.
+- [x] **T2 — Contract registry.** `tests/conformance/contracts.py` lists eight `Contract` entries:
+  webhook idempotency, escalation ledger, observable dedupe, tenant scoping, automation SSRF,
+  audit rollback, tag ledger event, mapping correlation.
+- [x] **T3 — Standard extension.** `test_mutation_standard.py` recognises `behaviour_mutation`,
+  demands a consequence assertion (or `pytest.raises`), resolves every registry entry, and analyses
+  every `test_mutation_*` in the conformance suite. Negative and positive self-tests pin the boundary.
+- [x] **T4 — Guards + wiring.** Eight `test_mutation_*` guards colocated with their contract tests;
+  the standard is in `CI_SMOKE_TESTS`; `docs/spec/delivery-standards.md` §1 documents the registry.
+
+Evidence: standard **255 passed**; guards + standard **263 passed**; `make check` green;
+`make check-ci` **309 passed**. R11 neutralisation: replacing the helper with a no-op made **all
+eight guards fail**; the helper was restored byte-identically. The full suite is user-owned; the
+latest user-run baseline is 4654, and these changes add 62 tests (54 in the standard + 8 guards), so
+the next full run should report **4716**.
+
+Known limitation (plan §5.6): the escalation guard proves the ledger half of the contract, not the
+`@transaction.atomic` decorator, which is applied at import time and cannot be mutated from a test.
+
+---
 
 ## 2026-12-07 — **§26 RDAP domain lookup enrichment playbook**
 
