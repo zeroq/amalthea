@@ -107,3 +107,31 @@ def test_correlation_key_respects_explicit_parameter(default_org):
 
     # Explicit parameter takes precedence
     assert result.alert.correlation_key == "explicit-456"
+
+
+@pytest.mark.django_db
+def test_mutation_mapping_correlation(default_org):
+    """R11: remove the JSON-path extraction and the configured key is never populated."""
+    from tests.conformance._behaviour_mutation import behaviour_mutation
+
+    source = IngestionSource.objects.create(
+        organisation=default_org,
+        slug="flat-source-mutation",
+        name="Flat Source Mutation",
+        mapping_config={"correlation_key": "$.correlation_key"},
+    )
+    payload = {"correlation_key": "flat-corr-789"}
+
+    with behaviour_mutation("ingest.pipeline.extract_correlation_key", lambda *a, **k: ""):
+        result = store_ingested_alert(
+            wire_source="flat",
+            alert_type="malware",
+            payload=payload,
+            title="Flat Alert",
+            ingestion_source=source,
+            owner_org=default_org,
+        )
+
+    assert result.alert.correlation_key == "", (
+        "the mapping populated the key despite the mutation; the contract test could not fail"
+    )

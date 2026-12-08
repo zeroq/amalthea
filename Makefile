@@ -12,6 +12,7 @@ export DJANGO_SETTINGS_MODULE := amalthea.settings.test
 CI_SMOKE_TESTS := \
 	tests/unit/test_secret_scan.py \
 	tests/conformance/test_schema_mutation_guards.py \
+	tests/conformance/test_mutation_standard.py \
 	tests/conformance/test_wire_boundary.py \
 	tests/conformance/test_ui_urls_smoke.py \
 	tests/conformance/test_mcp_phase0.py \

@@ -62,6 +62,7 @@ from django.db import connection
 
 import tests.conformance._mutation as mutation_module
 import tests.conformance.test_schema_mutation_guards as guards
+from tests.conformance.contracts import CONTRACTS
 
 TESTS_DIR = Path(inspect.getfile(guards)).parent
 THIS_FILE = Path(__file__).name
@@ -86,6 +87,10 @@ SILENT_NOOP_CALLS = frozenset(
 SELF_VERIFYING_HELPERS = frozenset(
     {"add_index", "detach_constraint", "detach_field_unique", "replace_index"}
 )
+
+#: The behaviour-mutation context manager (:mod:`tests.conformance._behaviour_mutation`). Calling it
+#: is self-verifying: it asserts the patch landed and restores it, raising `MUTATION DID NOT LAND`.
+BEHAVIOUR_MUTATION = "behaviour_mutation"
 
 #: The DDL-verification calls. Present anywhere in a guard counts as a verification site.
 DDL_VERIFIERS = frozenset({"assert_ddl_delta", "assert_changed"})
@@ -149,6 +154,39 @@ def _mentions(statements: list[ast.AST], needle: str) -> bool:
     )
 
 
+def _is_getattr_call(node: ast.AST) -> bool:
+    return (
+        isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "getattr"
+    )
+
+
+def _has_pytest_raises(fn: ast.AST) -> bool:
+    """True when the guard contains ``pytest.raises(...)`` anywhere (e.g. in a ``with``)."""
+    return any(
+        isinstance(node, ast.Call) and getattr(node.func, "attr", None) == "raises"
+        for node in ast.walk(fn)
+    )
+
+
+def _is_consequence_assertion(stmt: ast.Assert) -> bool:
+    """True when ``stmt`` asserts a contract outcome, not a tautology or a bare read-back.
+
+    A tautology (``assert True`` / ``assert 1``) proves nothing. A read-back shaped like
+    ``assert getattr(obj, "x") is replacement`` only re-states what the helper already proved.
+    Everything else is treated as a consequence; the negative self-tests pin the boundary.
+    """
+    test = stmt.test
+    if isinstance(test, ast.Constant) and (test.value is True or test.value == 1):
+        return False
+    if isinstance(test, ast.Compare) and any(
+        isinstance(op, (ast.Is, ast.IsNot)) for op in test.ops
+    ):
+        sides = [test.left, *test.comparators]
+        if any(_is_getattr_call(side) for side in sides):
+            return False
+    return True
+
+
 @dataclass
 class GuardVerdict:
     """Why a guard passed or failed. Empty ``problems`` means it satisfies the standard."""
@@ -203,6 +241,8 @@ def analyse_guard(
         verdict.mutates_via.append("cursor.execute() raw DDL")
     if assigns:
         verdict.mutates_via.append(f"attribute assignment to {sorted(assigns)}")
+    if BEHAVIOUR_MUTATION in calls:
+        verdict.mutates_via.append(f"{BEHAVIOUR_MUTATION}()")
 
     if not verdict.mutates_via:
         verdict.problems.append(
@@ -216,10 +256,17 @@ def analyse_guard(
     # -- 2. verification ------------------------------------------------------------------
     if calls & DDL_VERIFIERS:
         verdict.verifies_via.append(f"DDL read-back {sorted(calls & DDL_VERIFIERS)}")
+    if BEHAVIOUR_MUTATION in calls:
+        verdict.verifies_via.append(
+            f"{BEHAVIOUR_MUTATION}() asserts the patch landed and restores it"
+        )
     if "execute" in calls:
         # Raw DDL is self-verifying: SQLite raises if the statement does not apply.
         verdict.verifies_via.append("cursor.execute() raises loudly if the DDL does not apply")
-    if assigns:
+    # A behaviour guard's mutation is the context manager, which asserts the patch itself. Any
+    # attribute assignments in such a guard are *setup* (flipping a vocabulary flag, linking a row),
+    # not the mutation under test, so the schema read-back rule does not apply to them.
+    if assigns and BEHAVIOUR_MUTATION not in calls:
         # The read-back may re-fetch the field (`Model._meta.get_field(x).attr`) rather than reuse
         # the local, and may sit inside the `with` block rather than beside the assignment. Match on
         # the leaf attribute name anywhere in the guard's asserts. Guards 2, 4 and 7-10 do this.
@@ -235,6 +282,14 @@ def analyse_guard(
                 "nothing proves the assignment took effect on the object the real assertion reads. "
                 "Add `assert model._meta.get_field(...).<attr> is <value>` inside the mutation."
             )
+    if BEHAVIOUR_MUTATION in calls and not (
+        any(_is_consequence_assertion(a) for a in asserts) or _has_pytest_raises(fn)
+    ):
+        verdict.problems.append(
+            "uses behaviour_mutation() but has no consequence assertion: the guard confirms the "
+            "patch landed but never asserts that the contract outcome changes. Add an `assert` on "
+            "the observable result (status code, row existence, exception) or `pytest.raises(...)`."
+        )
     return verdict
 
 
@@ -574,3 +629,179 @@ def test_guard_file_docstring_states_it_is_permanent() -> None:
         "Earlier it was described as temporary scaffolding to delete after capturing evidence, which "
         "would have discarded the only artifact proving the conformance suite is not vacuous."
     )
+
+
+# ---------------------------------------------------------------------------------------
+# TODO §8.5 — behaviour contracts: registry resolution and suite-wide discovery.
+#
+# These tests make the registry load-bearing: an entry that points at a missing test or guard, or a
+# guard that patches without asserting the outcome, fails the fast gate. The negative self-tests at
+# the bottom prove the analyser itself can reject a vacuous behaviour guard.
+# ---------------------------------------------------------------------------------------
+
+
+def _node_path_and_name(node_id: str) -> tuple[str, str]:
+    """Split ``path::Class::function`` into ``(path, function)``. Never imports the module."""
+    path_part, _, name = node_id.rpartition("::")
+    return path_part.split("::", 1)[0], name
+
+
+def _function_node(path: str, name: str) -> ast.FunctionDef | ast.AsyncFunctionDef | None:
+    tree = ast.parse(Path(path).read_text(encoding="utf-8"))
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == name:
+            return node
+    return None
+
+
+def _helpers_from_tree(tree: ast.Module) -> dict[str, ast.FunctionDef]:
+    return {
+        node.name: node
+        for node in tree.body
+        if isinstance(node, ast.FunctionDef) and not node.name.startswith("test_")
+    }
+
+
+def test_contract_registry_is_not_empty_and_ids_are_unique() -> None:
+    ids = [contract.id for contract in CONTRACTS]
+    assert ids, "the contract registry is empty; §8.5 would enforce nothing"
+    assert len(ids) == len(set(ids)), f"duplicate contract ids: {ids}"
+
+
+@pytest.mark.parametrize("contract", CONTRACTS, ids=lambda c: c.id)
+def test_contract_entry_is_well_formed(contract: object) -> None:
+    assert contract.id and contract.summary and contract.test and contract.guard
+    guard_name = contract.guard.rpartition("::")[2]
+    assert guard_name.startswith("test_mutation_"), (
+        f"{contract.id}: guard {guard_name!r} must start with 'test_mutation_'"
+    )
+
+
+@pytest.mark.parametrize("contract", CONTRACTS, ids=lambda c: c.id)
+def test_every_contract_resolves_to_a_test_and_a_guard(contract: object) -> None:
+    for label, node_id in (("test", contract.test), ("guard", contract.guard)):
+        path, name = _node_path_and_name(node_id)
+        assert Path(path).is_file(), f"{contract.id}: {label} file {path!r} does not exist"
+        assert _function_node(path, name) is not None, (
+            f"{contract.id}: {label} {node_id!r} is not defined in {path!r} — the contract is no "
+            "longer proven."
+        )
+
+
+@pytest.mark.parametrize("contract", CONTRACTS, ids=lambda c: c.id)
+def test_every_registered_guard_satisfies_the_standard(contract: object) -> None:
+    path, name = _node_path_and_name(contract.guard)
+    tree = ast.parse(Path(path).read_text(encoding="utf-8"))
+    fn = _function_node(path, name)
+    assert fn is not None
+    verdict = analyse_guard(fn, _helpers_from_tree(tree))
+    assert not verdict.problems, f"{contract.id}: " + "; ".join(verdict.problems)
+    assert verdict.verifies_via, f"{contract.id}: guard has no verification site"
+
+
+def _suite_mutation_guards() -> list[
+    tuple[str, ast.FunctionDef | ast.AsyncFunctionDef, dict[str, ast.FunctionDef]]
+]:
+    found: list[tuple[str, ast.FunctionDef | ast.AsyncFunctionDef, dict[str, ast.FunctionDef]]] = []
+    for path in sorted(TESTS_DIR.rglob("test_*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        helpers = _helpers_from_tree(tree)
+        for node in ast.walk(tree):
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name.startswith(
+                "test_mutation_"
+            ):
+                found.append((str(path), node, helpers))
+    return found
+
+
+_SUITE_GUARDS = _suite_mutation_guards()
+
+
+@pytest.mark.parametrize(
+    "path,fn,helpers",
+    _SUITE_GUARDS,
+    ids=[f"{Path(p).name}::{fn.name}" for p, fn, _ in _SUITE_GUARDS],
+)
+def test_every_mutation_guard_in_the_suite_is_analysed(
+    path: str, fn: ast.FunctionDef | ast.AsyncFunctionDef, helpers: dict[str, ast.FunctionDef]
+) -> None:
+    """A guard outside the schema module must not escape the standard."""
+    verdict = analyse_guard(fn, helpers)
+    assert not verdict.problems, f"{Path(path).name}::{fn.name}: " + "; ".join(verdict.problems)
+    assert verdict.verifies_via, f"{Path(path).name}::{fn.name}: guard has no verification site"
+
+
+#: Behaviour guards that must be REJECTED, with the defect each stands for.
+BEHAVIOUR_VACUOUS: tuple[tuple[str, str], ...] = (
+    (
+        "patches but asserts nothing",
+        """
+def test_mutation_behaviour_nothing():
+    with behaviour_mutation("x.y", 1):
+        pass
+""",
+    ),
+    (
+        "mentions the helper only in a string",
+        """
+def test_mutation_behaviour_string_only():
+    print("behaviour_mutation")
+    assert True
+""",
+    ),
+    (
+        "tautology after the patch",
+        """
+def test_mutation_behaviour_tautology():
+    with behaviour_mutation("x.y", 1):
+        assert True
+""",
+    ),
+    (
+        "read-back wrapped in an assert",
+        """
+def test_mutation_behaviour_readback():
+    with behaviour_mutation("x.y", 1):
+        assert getattr(x, "y") is 1
+""",
+    ),
+)
+
+#: Behaviour guards that must be ACCEPTED, so the analyser cannot reject everything.
+BEHAVIOUR_SOUND: tuple[tuple[str, str], ...] = (
+    (
+        "patch + pytest.raises",
+        """
+def test_mutation_behaviour_raises():
+    with behaviour_mutation("x.y", 1):
+        with pytest.raises(ValueError):
+            do()
+""",
+    ),
+    (
+        "patch + observable outcome assert",
+        """
+def test_mutation_behaviour_outcome():
+    with behaviour_mutation("x.y", 1):
+        response = post()
+    assert response.status_code == 500
+""",
+    ),
+)
+
+
+@pytest.mark.parametrize(
+    "label,source", BEHAVIOUR_VACUOUS, ids=[case[0] for case in BEHAVIOUR_VACUOUS]
+)
+def test_behaviour_standard_rejects_vacuous_guards(label: str, source: str) -> None:
+    verdict = _analyse_source(source)
+    assert verdict.problems, f"the analyser accepted a vacuous behaviour guard: {label}"
+
+
+@pytest.mark.parametrize("label,source", BEHAVIOUR_SOUND, ids=[case[0] for case in BEHAVIOUR_SOUND])
+def test_behaviour_standard_accepts_sound_guards(label: str, source: str) -> None:
+    verdict = _analyse_source(source)
+    assert not verdict.problems, (
+        f"the analyser rejected a sound behaviour guard ({label}): {verdict.problems}"
+    )
+    assert verdict.verifies_via

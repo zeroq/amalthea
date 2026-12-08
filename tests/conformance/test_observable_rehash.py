@@ -506,3 +506,20 @@ class _FakeApps:
 
     def get_model(self, _app_label: str, model_name: str) -> object:
         return self._models[model_name]
+
+
+@pytest.mark.django_db
+def test_mutation_observable_dedupe(case_sensitive_type: ObservableType) -> None:
+    """R11: without the re-hash, a flipped rule leaves the old digest and the dedupe test fails."""
+    from tests.conformance._behaviour_mutation import behaviour_mutation
+
+    existing = _add(case_sensitive_type, UPPER_A)
+    assert existing.data_hash == data_hash(UPPER_A), "precondition: hashed case-sensitively"
+
+    with behaviour_mutation("observables.rehash.rehash_for_type", lambda *a, **k: 0):
+        case_sensitive_type.is_case_sensitive = False
+        case_sensitive_type.save()
+        existing.refresh_from_db()
+        assert existing.data_hash == data_hash(UPPER_A), (
+            "the re-hash ran despite the mutation; the contract test could not fail"
+        )

@@ -347,13 +347,15 @@ def test_failure_mode_probe_without_audit_write(client, alert, monkeypatch):
     ).exists()
 
 
-def test_failure_mode_probe_without_case_event(client, alert, org, monkeypatch):
-    """If the service ledger call is removed, the linked-case assertion has no event."""
+def test_mutation_ledger_event(client, alert, org):
+    """R11: remove the service ledger call and the linked-case contract has no event."""
+    from tests.conformance._behaviour_mutation import behaviour_mutation
+
     case = _link_alert_to_case(alert, org)
-    monkeypatch.setattr("alerts.tagging.append_timeline_event", lambda *_args, **_kwargs: None)
-
-    response = client.post(_tag_add_url(alert), {"new_tags": "probe-no-event"})
-
-    assert response.status_code == 302
-    assert AlertTagLink.objects.filter(alert=alert, tag__name="probe-no-event").exists()
-    assert not case.timeline_events.filter(kind="tags-changed").exists()
+    with behaviour_mutation("alerts.tagging.append_timeline_event", lambda *_a, **_k: None):
+        response = client.post(_tag_add_url(alert), {"new_tags": "probe-no-event"})
+        assert response.status_code == 302
+        assert AlertTagLink.objects.filter(alert=alert, tag__name="probe-no-event").exists()
+        assert not case.timeline_events.filter(kind="tags-changed").exists(), (
+            "the ledger write survived the mutation; the contract test could not fail"
+        )

@@ -607,3 +607,23 @@ class TestWebhookTokenRouting:
         assert resp.status_code == 201, resp.content
         alert = Alert.objects.get(pk=resp.json()["_id"])
         assert alert.owner_org_id == default_org.id
+
+
+def test_mutation_tenant_scoping(db: None) -> None:
+    """R11: replace the visibility predicate with ``Q()`` and the foreign case leaks."""
+    from django.db.models import Q
+
+    import identity.scoping as scoping
+    from tests.conformance._behaviour_mutation import behaviour_mutation
+
+    org1 = _mk_org("Org1")
+    org2 = _mk_org("Org2")
+    user = _mk_user("analyst", org1)
+    _mk_case("Other org", org2)
+
+    with behaviour_mutation("identity.scoping.case_visible_q", lambda _user: Q()):
+        cases = Case.objects.filter(scoping.case_visible_q(user))
+        assert cases.count() == 1, (
+            "the cross-org case stayed hidden; the contract test's zero-count assertion is not "
+            "sensitive to the predicate"
+        )

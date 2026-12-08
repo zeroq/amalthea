@@ -437,3 +437,30 @@ def test_redirect_hop_revalidates_dns_and_pins(monkeypatch: Any) -> None:
     assert result.ok is True
     assert call_count["n"] == 2  # initial + one redirect
     assert "final" in result.output_log
+
+
+def test_mutation_automation_ssrf_guard(monkeypatch: Any) -> None:
+    """R11: without ``assert_safe_url`` the link-local answer is accepted, not refused."""
+    import socket
+
+    import automation.executor as executor
+    from tests.conformance._behaviour_mutation import behaviour_mutation
+
+    real = socket.getaddrinfo
+
+    def fake(host: str, *args: object, **kwargs: object) -> Any:
+        if host == "totally-legit.example.com":
+            return [
+                (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", 0)),
+                (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("169.254.169.254", 0)),
+            ]
+        return real(host, *args, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(socket, "getaddrinfo", fake)
+
+    with behaviour_mutation("automation.executor.assert_safe_url", lambda url: url):
+        accepted = executor.assert_safe_url("http://totally-legit.example.com/")
+
+    assert accepted == "http://totally-legit.example.com/", (
+        "the link-local answer was refused; the contract test's guard is not what makes it fail"
+    )

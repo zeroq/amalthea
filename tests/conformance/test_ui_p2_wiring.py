@@ -837,3 +837,32 @@ def test_taxonomy_page_renders_code_valued_cells_in_mono(browser: Client) -> Non
         assert f'<td class="mono">{value}</td>' in body, value
     # Seeded observable types (observables/migrations/0002_seed.py).
     assert '<td class="mono">ip</td>' in body
+
+
+def test_mutation_audit_rollback(browser: Client, alert) -> None:
+    """R11: without the atomic wrapper, a failing audit leaves the status change persisted.
+
+    The contract test asserts that a failing ``AuditLog.objects.create`` rolls the status change
+    back. Drop the transaction (``nullcontext``) and let the audit fail: the change now survives, so
+    the contract assertion *can* fail.
+    """
+    from contextlib import nullcontext
+
+    from tests.conformance._behaviour_mutation import behaviour_mutation
+
+    url = reverse("ui-alert-status", kwargs={"alert_id": alert.id})
+
+    def boom(*args, **kwargs):
+        raise RuntimeError("audit store unavailable")
+
+    with (
+        behaviour_mutation("ui.views.alerts.transaction.atomic", lambda *a, **k: nullcontext()),
+        behaviour_mutation("ui.views.alerts.AuditLog.objects.create", boom),
+        pytest.raises(RuntimeError),
+    ):
+        browser.post(url, {"status": "Triaged"})
+
+    alert.refresh_from_db()
+    assert alert.status.value == "Triaged", (
+        "without the transaction the status did not persist; the rollback contract could not fail"
+    )

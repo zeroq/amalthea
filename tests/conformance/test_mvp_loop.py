@@ -252,3 +252,25 @@ def test_unauthenticated_escalation_is_refused(
     alert_id = _post_alert(anonymous_api, source)
     refused = anonymous_api.post(f"/api/v1/alert/{alert_id}/import", {}, format="json")
     assert refused.status_code in (401, 403), refused.content
+
+
+def test_mutation_escalation_atomicity(
+    anonymous_api: object, api: object, source: IngestionSource, analyst: User
+) -> None:
+    """R11: the escalation contract's ledger assertion depends on the timeline write.
+
+    The contract test asserts an ``alert-imported`` event after ``POST /alert/{id}/import``.
+    Remove that write and the case exists without its evidence — exactly the half-written
+    escalation the contract exists to prevent.
+    """
+    from tests.conformance._behaviour_mutation import behaviour_mutation
+
+    alert_id = _post_alert(anonymous_api, source)
+
+    with behaviour_mutation("alerts.escalation.append_timeline_event", lambda *a, **k: None):
+        escalated = api.post(f"/api/v1/alert/{alert_id}/import", {}, format="json")
+        assert escalated.status_code == 201, escalated.content
+        case = Case.objects.get(pk=escalated.json()["_id"])
+        assert not case.timeline_events.filter(kind="alert-imported").exists(), (
+            "the ledger write survived the mutation; the contract test could not fail"
+        )

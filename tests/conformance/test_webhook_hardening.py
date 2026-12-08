@@ -692,3 +692,27 @@ def test_webhook_typeless_payload_uses_master(
     # No type key → master config used → title from $.name, severity defaults to 2
     assert alert.title == "Suspicious activity"
     assert alert.severity == 2
+
+
+def test_mutation_webhook_idempotency(source: IngestionSource, source_token: str) -> None:
+    """R11: without get_or_create a replay is no longer idempotent.
+
+    The contract test asserts a replay returns 200 with the same id and leaves one row. Replace the
+    lookup with a straight create and the second request violates the unique triple instead — so the
+    contract assertion can fail.
+    """
+    from tests.conformance._behaviour_mutation import behaviour_mutation
+
+    client = Client(raise_request_exception=False)
+    first = _post(client, PHISHING, HTTP_AUTHORIZATION=f"Bearer {source_token}")
+    assert first.status_code == 201
+
+    def create_only(**kwargs: Any) -> tuple[Alert, bool]:
+        defaults = kwargs.pop("defaults", {})
+        return Alert.objects.create(**{**kwargs, **defaults}), True
+
+    with behaviour_mutation("ingest.pipeline.Alert.objects.get_or_create", create_only):
+        second = _post(client, PHISHING, HTTP_AUTHORIZATION=f"Bearer {source_token}")
+
+    assert second.status_code == 500, "a replay without get_or_create must not be a 200 no-op"
+    assert Alert.objects.count() == 1

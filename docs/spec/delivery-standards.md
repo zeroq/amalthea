@@ -18,6 +18,14 @@ the repository is `tests/conformance/_mutation.py` and `tests/conformance/test_m
 use it for schema and detector guards, and use direct probes for behaviour that cannot be mutated
 safely.
 
+Critical **behaviour** contracts are registered in `tests/conformance/contracts.py`: each entry names
+the contract test and its `test_mutation_*` guard. The guard patches the mechanism with
+`tests/conformance/_behaviour_mutation.py::behaviour_mutation`, which asserts the patch landed and
+restores it, and must then assert the contract outcome (or use `pytest.raises`). The standard resolves
+every registry entry and analyses every `test_mutation_*` in the conformance suite, so a registered
+contract with a missing or vacuous guard fails `make check-ci`. Adding a critical contract means
+adding a registry entry **and** a real guard (TODO §8.5).
+
 Every plan AC must include:
 
 - **AC statement** — observable behaviour, not intent.
