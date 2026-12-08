@@ -1,7 +1,7 @@
 # ADR-012 — MCP Server Boundary
 
 **Date:** 2026-11-13
-**Decision:** Accepted — Phase 0 dependency/ASGI spike verified; Phase 1 implementation pending.
+**Decision:** Accepted — implemented through Phase 4. Static bearer shipped in Phase 1; OAuth 2.1 resource-server support shipped in Phase 3 (ADR-013).
 The user approved the recommended defaults (Q1–Q10).
 
 ## 1. Context
@@ -12,7 +12,7 @@ Key constraints from the plan and related ADRs:
 - No server-side LLM, no raw payloads, no Phase 2 writes
 - Org-scoped credentials, never trust org id from the model
 - Same role/viewer/tenant rules as REST API and UI
-- Static bearer bootstrap (no OAuth in Phase 1); OAuth deferred to Phase 3
+- Static bearer bootstrap in Phase 1; OAuth 2.1 shipped in Phase 3 (ADR-013)
 - MCP at `/mcp/`, no `/api/v1` prefix
 - Read-only Phase 1; proposal-first writes in Phase 2
 - No superAdmin cross-org access through MCP in v1
@@ -52,7 +52,7 @@ Key constraints from the plan and related ADRs:
 
 - **Static bearer bootstrap** in Phase 1: every request carries `Authorization: Bearer <mcp-token>`.
 - Credential lookup: `TokenVerifier` looks up `McpCredential` by `prefix`, verifies Argon2, rejects revoked/expired, and returns an access token whose `client_id` identifies the credential and whose scopes are the credential's scopes intersected with the user's role ceiling.
-- **OAuth 2.1 is deferred to Phase 3.** Phase 1 uses a dedicated `McpCredential` model with a 12-char unique `prefix` for O(1) lookup.
+- **OAuth 2.1 shipped in Phase 3 (see ADR-013).** Phase 1 used a dedicated `McpCredential` model with a 12-char unique `prefix` for O(1) lookup; `static` and `both` modes still accept it.
 - `mcp:read` — read tools/resources/prompts.
 - `mcp:propose` — create proposals (Phase 2 only).
 - `mcp:summary` — auto-post an AI-generated case summary (Phase 2 only).

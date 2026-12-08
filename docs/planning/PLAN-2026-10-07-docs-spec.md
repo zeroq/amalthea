@@ -89,19 +89,19 @@ read fresh from `*/models.py`, `*/urls.py`, `*/views.py`, `core/serializers.py`,
 ## Phases, tasks, acceptance criteria
 
 ### Task 1 — skeleton + index
-- [ ] T1.1 Create `docs/spec/` with `README.md` (index, evidence map, conformance statement) and the
+- [x] T1.1 Create `docs/spec/` with `README.md` (index, evidence map, conformance statement) and the
       seven content stubs with headings only.
 - **AC1** — `docs/spec/README.md` links to all seven files and to `tests/conformance/`,
   `docs/planning/PLAN-2026-10-03-thehive-compatible-mvp.md` §7/§13, `ADR-002`; every target exists.
 
 ### Task 2 — write the content from the verified inventory
-- [ ] T2.1 data-model.md
-- [ ] T2.2 api.md
-- [ ] T2.3 realtime.md
-- [ ] T2.4 automation.md
-- [ ] T2.5 query-dsl.md
-- [ ] T2.6 identity-auth.md
-- [ ] T2.7 deviations.md (register drawn from the inventory's deviation log + plan §13)
+- [x] T2.1 data-model.md
+- [x] T2.2 api.md
+- [x] T2.3 realtime.md
+- [x] T2.4 automation.md
+- [x] T2.5 query-dsl.md
+- [x] T2.6 identity-auth.md
+- [x] T2.7 deviations.md (register drawn from the inventory's deviation log + plan §13)
 - **AC2** — every code identifier quoted in the spec (table names, field names, endpoint paths,
   event kinds, WS types, error codes, op names) exists verbatim in the source (spot-check via rg:
   ≥3 samples per file, 100% hit rate of sampled identifiers); zero plan-era identifiers that the code
@@ -115,11 +115,11 @@ read fresh from `*/models.py`, `*/urls.py`, `*/views.py`, `core/serializers.py`,
   `automation.md` trigger set, `query-dsl.md` operator set each match the source (sample-verified).
 
 ### Task 3 — evidence cross-links + record & close
-- [ ] T3.1 Add per-file "Evidence" footers mapping content → tests/reviews/plans.
-- [ ] T3.2 README.md gains a speculative "drift policy" note: the spec is pinned by the conformance
+- [x] T3.1 Add per-file "Evidence" footers mapping content → tests/reviews/plans.
+- [x] T3.2 README.md gains a speculative "drift policy" note: the spec is pinned by the conformance
       suite; a code change that breaks a quoted identifier requires updating the spec in the same
       wave (per repo §1.18-adjacent truthfulness norm).
-- [ ] T3.3 TODO §4.4 closed with inventory; COMPLETED.md wave entry; plan §13 Phase 12 record.
+- [x] T3.3 TODO §4.4 closed with inventory; COMPLETED.md wave entry; plan §13 Phase 12 record.
 - **AC5** — TODO §4.4 shows the file list; COMPLETED.md has the entry; master plan §13 has the
   Phase 12 record with any spec-vs-code mismatches found (expected: none beyond recorded
   deviations, but the register is the evidence).

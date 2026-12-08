@@ -1,6 +1,6 @@
 # PLAN-2026-10-13 — Case detail as a tabbed surface
 
-**Status:** Draft — awaiting approval
+**Status:** Implemented (historical plan; shipped).
 **Owner:** planner
 **Scope owner after approval:** `django-frontend`
 **Related:** `AGENTS.md` §2 (Modules A–D), §6 (Design & Style); `PLAN-2026-10-13-cases-view-fixes.md`;

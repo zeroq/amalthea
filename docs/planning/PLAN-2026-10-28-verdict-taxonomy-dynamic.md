@@ -1,6 +1,6 @@
 # PLAN-2026-10-28 — Dynamic Taxonomy-Backed Case Verdicts
 
-**Status:** Proposed  
+**Status:** Implemented — dynamic taxonomy resolver shipped (`core/taxonomy_read.py`, used by case create/update and UI pickers).
 **Owner:** planner  
 **Related:** AGENTS.md §2 (Universal Ingestion / Case Lifecycle), `PLAN-2026-10-23-taxonomy-phase2-compilation.md`, ADR-002 §D4, proposed ADR-012  
 **Primary request:** After a superadmin adds or edits a `case_verdict` `TaxonomyTerm` (including toggling `is_closing`), the new/changed term must be usable in case and alert verdict validation, close dialogs, and close enforcement without a code change or server restart.

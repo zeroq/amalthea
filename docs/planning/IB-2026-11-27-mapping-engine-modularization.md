@@ -1,7 +1,7 @@
 # IB-2026-11-27 — Mapping engine modularization (§13.5)
 
 **Plan:** `docs/planning/PLAN-2026-11-27-mapping-engine-modularization.md`
-**Status:** Implemented 2026-11-27; awaiting one final full `pytest` after §13 is complete. No subagents were used; full `pytest` was not run by the implementation agent.
+**Status:** Implemented and verified 2026-11-27; subsequent full `pytest` runs are green (see `COMPLETED.md`). No subagents were used; the implementation agent did not run the full suite.
 
 ## Tasks
 

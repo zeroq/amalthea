@@ -1,6 +1,6 @@
 # PLAN — 2026-10-21 — Playbook scripts in a filesystem folder
 
-**Status:** DRAFT — awaiting user approval
+**Status:** Implemented — ADR-011 shipped (filesystem folder, registry removed).
 **Owner:** planner
 **Implementers:** `django-backend` (loader/executor/validation/migration/API), `django-frontend` (UI)
 **Mandatory review:** `security-auditor` (loader trust boundary) before merge

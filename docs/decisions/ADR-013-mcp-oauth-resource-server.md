@@ -2,6 +2,7 @@
 
 **Date:** 2026-11-20
 **Decision:** Accepted — External IdP resource-server profile; hybrid static-bearer migration.
+**Implementation:** Implemented and verified 2026-11-20 — READY — PASS (50 Met, 0 Not Met, 5 accepted deviations) in `docs/planning/VERIFY-2026-11-20-mcp-phase3.md`. The phase checklists below are the original design ACs; the verification report is authoritative for per-AC dispositions.
 
 ## 1. Context
 
@@ -262,10 +263,10 @@ Revoke/disable uses the existing `<dialog>` modal pattern. Native `confirm()` / 
 
 **AC**
 
-- [ ] ADR-013 records issuer/audience validation, binding model, allowed scopes, auth modes, and rejected alternatives.
-- [ ] ADR-012 links to ADR-013 and no longer implies that the OAuth profile is undecided.
-- [ ] No new OAuth authorization-server dependency is added.
-- [ ] The selected provider path is documented as generic; provider-specific claim magic is not used.
+- [x] ADR-013 records issuer/audience validation, binding model, allowed scopes, auth modes, and rejected alternatives.
+- [x] ADR-012 links to ADR-013 and no longer implies that the OAuth profile is undecided.
+- [x] No new OAuth authorization-server dependency is added.
+- [x] The selected provider path is documented as generic; provider-specific claim magic is not used.
 
 ### P3.1 — Settings, production gating, and auth-mode plumbing
 
@@ -276,12 +277,12 @@ Revoke/disable uses the existing `<dialog>` modal pattern. Native `confirm()` / 
 
 **AC**
 
-- [ ] `MCP_AUTH_MODE=oauth` without issuer/JWKS fails startup in prod settings.
-- [ ] `MCP_AUTH_MODE=both` and `oauth` expose OAuth metadata; `static` does not.
-- [ ] Static bearer cannot authorize any request in `oauth` mode.
-- [ ] OAuth verifier is not consulted in `static` mode.
-- [ ] `MCP_RESOURCE_URL` is exactly `https://host/mcp` for `MCP_BASE_URL=https://host` and unchanged for `https://host/mcp`.
-- [ ] No secret material is added to `.env.example`.
+- [x] `MCP_AUTH_MODE=oauth` without issuer/JWKS fails startup in prod settings.
+- [x] `MCP_AUTH_MODE=both` and `oauth` expose OAuth metadata; `static` does not.
+- [x] Static bearer cannot authorize any request in `oauth` mode.
+- [x] OAuth verifier is not consulted in `static` mode.
+- [x] `MCP_RESOURCE_URL` is exactly `https://host/mcp` for `MCP_BASE_URL=https://host` and unchanged for `https://host/mcp`.
+- [x] No secret material is added to `.env.example`.
 
 ### P3.2 — OAuth binding model and Settings UI
 
@@ -292,13 +293,13 @@ Revoke/disable uses the existing `<dialog>` modal pattern. Native `confirm()` / 
 
 **AC**
 
-- [ ] Binding is unique on `(issuer, client_id, subject)`.
-- [ ] Binding service user must be active and in the same organisation.
-- [ ] Viewer service users cannot receive `mcp:propose` or `mcp:summary`.
-- [ ] Reserved scopes are rejected.
-- [ ] Admin can manage only own-org bindings; superAdmin can manage across orgs.
-- [ ] No secrets or token material appear in forms, pages, audit rows, or templates.
-- [ ] Disable/revoke prevents future token validation immediately.
+- [x] Binding is unique on `(issuer, client_id, subject)`.
+- [x] Binding service user must be active and in the same organisation.
+- [x] Viewer service users cannot receive `mcp:propose` or `mcp:summary`.
+- [x] Reserved scopes are rejected.
+- [x] Admin can manage only own-org bindings; superAdmin can manage across orgs.
+- [x] No secrets or token material appear in forms, pages, audit rows, or templates.
+- [x] Disable/revoke prevents future token validation immediately.
 
 ### P3.3 — JWT verifier and Principal mapping
 
@@ -311,14 +312,14 @@ Revoke/disable uses the existing `<dialog>` modal pattern. Native `confirm()` / 
 
 **AC**
 
-- [ ] Valid OAuth token resolves to a `Principal` with org/user/scopes from the active binding.
-- [ ] Wrong issuer, wrong audience, expired token, bad signature, disallowed alg, wrong `typ`, missing `sub`/`client_id`, and unknown `kid` all fail closed.
-- [ ] Unknown/inactive binding fails closed.
-- [ ] Client-supplied org claims are ignored.
-- [ ] Unknown/reserved MCP scopes are rejected.
-- [ ] Non-MCP scopes are ignored.
-- [ ] JWKS cache refresh works on key rotation and bounded `kid` miss.
-- [ ] No JWT, raw token, or full claim set is logged.
+- [x] Valid OAuth token resolves to a `Principal` with org/user/scopes from the active binding.
+- [x] Wrong issuer, wrong audience, expired token, bad signature, disallowed alg, wrong `typ`, missing `sub`/`client_id`, and unknown `kid` all fail closed.
+- [x] Unknown/inactive binding fails closed.
+- [x] Client-supplied org claims are ignored.
+- [x] Unknown/reserved MCP scopes are rejected.
+- [x] Non-MCP scopes are ignored.
+- [x] JWKS cache refresh works on key rotation and bounded `kid` miss.
+- [x] No JWT, raw token, or full claim set is logged.
 
 ### P3.4 — Protected-resource metadata and challenges
 
@@ -329,13 +330,13 @@ Revoke/disable uses the existing `<dialog>` modal pattern. Native `confirm()` / 
 
 **AC**
 
-- [ ] Metadata URL matches RFC 9728 derivation for `MCP_RESOURCE_URL`.
-- [ ] `resource` exactly equals `MCP_RESOURCE_URL`.
-- [ ] `authorization_servers`, `scopes_supported`, and `bearer_methods_supported` are present and accurate.
-- [ ] Zero-valued arrays are omitted.
-- [ ] OAuth 401 responses include `WWW-Authenticate` with `resource_metadata`.
-- [ ] Static-mode 401 responses do not advertise OAuth metadata.
-- [ ] No unsupported DPoP/mTLS fields are advertised.
+- [x] Metadata URL matches RFC 9728 derivation for `MCP_RESOURCE_URL`.
+- [x] `resource` exactly equals `MCP_RESOURCE_URL`.
+- [x] `authorization_servers`, `scopes_supported`, and `bearer_methods_supported` are present and accurate.
+- [x] Zero-valued arrays are omitted.
+- [x] OAuth 401 responses include `WWW-Authenticate` with `resource_metadata`.
+- [x] Static-mode 401 responses do not advertise OAuth metadata.
+- [x] No unsupported DPoP/mTLS fields are advertised.
 
 ### P3.5 — Deployment hardening
 
@@ -347,13 +348,13 @@ Revoke/disable uses the existing `<dialog>` modal pattern. Native `confirm()` / 
 
 **AC**
 
-- [ ] Proxy documentation states exact `MCP_TRUSTED_PROXY_COUNT` semantics and warns that `0` ignores `X-Forwarded-For`.
-- [ ] `MCP_ALLOWED_HOSTS` and `MCP_ALLOWED_ORIGINS` reject wildcard in production.
-- [ ] SSE responses include `X-Accel-Buffering: no`.
-- [ ] Proxy docs set idle timeouts above keep-alive interval and disable buffering.
-- [ ] No sticky sessions are required by design.
-- [ ] Production docs require Redis-backed shared cache for rate counters and JWKS cache.
-- [ ] Existing body cap and row cap behavior remains unchanged.
+- [x] Proxy documentation states exact `MCP_TRUSTED_PROXY_COUNT` semantics and warns that `0` ignores `X-Forwarded-For`.
+- [x] `MCP_ALLOWED_HOSTS` and `MCP_ALLOWED_ORIGINS` reject wildcard in production.
+- [x] SSE responses include `X-Accel-Buffering: no`.
+- [x] Proxy docs set idle timeouts above keep-alive interval and disable buffering.
+- [x] No sticky sessions are required by design.
+- [x] Production docs require Redis-backed shared cache for rate counters and JWKS cache.
+- [x] Existing body cap and row cap behavior remains unchanged.
 
 ### P3.6 — Observability and audit
 
@@ -364,11 +365,11 @@ Revoke/disable uses the existing `<dialog>` modal pattern. Native `confirm()` / 
 
 **AC**
 
-- [ ] Every authenticated OAuth tool call has `auth_mode="oauth"` and `oauth_binding_id`.
-- [ ] Static calls in `both` mode are marked as legacy use.
-- [ ] Auth failure reason is detectable from structured logs/events.
-- [ ] Logs/audit never contain raw JWTs, bearer tokens, client secrets, full claim dumps, or raw payloads.
-- [ ] Request ID from `McpRequestContext` is present on MCP auth and invocation events.
+- [x] Every authenticated OAuth tool call has `auth_mode="oauth"` and `oauth_binding_id`.
+- [x] Static calls in `both` mode are marked as legacy use.
+- [x] Auth failure reason is detectable from structured logs/events.
+- [x] Logs/audit never contain raw JWTs, bearer tokens, client secrets, full claim dumps, or raw payloads.
+- [x] Request ID from `McpRequestContext` is present on MCP auth and invocation events.
 
 ### P3.7 — Client docs, QA, security, verification, and closure
 
@@ -381,14 +382,14 @@ Revoke/disable uses the existing `<dialog>` modal pattern. Native `confirm()` / 
 
 **AC**
 
-- [ ] Full local suite green.
-- [ ] `make check-ci` remains within the five-minute budget.
-- [ ] `scripts/secret-scan.sh --tracked` and `--history` clean.
-- [ ] Dependency lock unchanged or hash-verified if new JWT dependency is added.
-- [ ] Security verdict is PASS or documents accepted residuals.
-- [ ] Verifier verdict is READY — PASS with deviations recorded.
-- [ ] CrewAI limitations and the generic OAuth client path are documented.
-- [ ] `TODO.md` §22.5 is closed only after verification.
+- [x] Full local suite green.
+- [x] `make check-ci` remains within the five-minute budget.
+- [x] `scripts/secret-scan.sh --tracked` and `--history` clean.
+- [x] Dependency lock unchanged or hash-verified if new JWT dependency is added.
+- [x] Security verdict is PASS or documents accepted residuals.
+- [x] Verifier verdict is READY — PASS with deviations recorded.
+- [x] CrewAI limitations and the generic OAuth client path are documented.
+- [x] `TODO.md` §22.5 is closed only after verification.
 
 ## 8. Security
 

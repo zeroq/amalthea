@@ -170,7 +170,7 @@ Per `PLAN-2026-10-10-org-management.md` §13B. Closes the repo-wide inline-asset
 
 **Not a deviation, recorded for clarity:** the guard is a static template scan (`tests/conformance/test_ui_inline_assets.py`), not a render-time assertion — matching §13A's approach but applied to all `ui/templates/ui/*.html` (116 cases). `{% comment %}`/`{# #}` blocks are stripped first, so prose that *mentions* `<script>` (design notes in `_modal.html`) is not a false positive.
 
-**Residual risk (accepted, Low):** the playbook **edit** form still does not restore its stored action config (the `action` select is unselected on load and `trigger_event` is rendered `disabled`), so saving an edit can reset a playbook's action. Pre-existing UI gap, outside §6.15's ADR-003 scope; logged in the UI gap table.
+**Residual risk (historical, now closed):** the playbook **edit** form once did not restore its stored action config (the `action` select was unselected on load), so saving an edit could reset a playbook's action. The form now preselects `config.action`/`config.action_path` and renders `trigger_event` selected for edits (`ui/templates/ui/playbook_form.html`).
 
 
 ## Wave 6.16-P1 — UI completeness, phase 1 (TODO §6.16, 2026-10-11)
@@ -187,7 +187,7 @@ Per `PLAN-2026-10-11-ui-completeness.md` §8 P1. Verification: `docs/verificatio
 | **W616P1-6** | Q2 recommendation (“delete the bulk stub”) | Done as recommended, **plus a role gate** on `case_template_create/edit/delete` | The security review found template mutations were `@login_required` only, while the analogous playbook authoring is role-gated; the gate now mirrors playbook authoring and answers with the uniform 404. Raised by `docs/reviews` → P1 remediation. |
 | **W616P1-7** | “every primary action reachable without a mouse, shortcuts discoverable” (plan §7.2a) | Cheat-sheet opened by `?` **and** by a visible rail-foot control | A keyboard-only opener is not sufficient for WCAG 2.1.1 (keyboard *and* pointer reachable); reuses the existing `data-modal-open` mechanism, so no new JS. `ui/templates/ui/base.html`. |
 
-**Not a deviation, recorded for clarity:** the plan’s `Q3` (HTMX scope), `Q4` (audit viewer read-only) and `Q5` (search over cases+alerts+observables) affect **later** phases and are unchanged. **`Q1` (a runtime Markdown + sanitiser dependency) remains open and still gates P5/D3** — no runtime markdown/sanitiser package exists in `requirements/base.txt`.
+**Not a deviation, recorded for clarity:** the plan’s `Q3` (HTMX scope), `Q4` (audit viewer read-only) and `Q5` (search over cases+alerts+observables) affect **later** phases and are unchanged. **`Q1` (a runtime Markdown + sanitiser dependency) was resolved** when `markdown-it-py` and `nh3` were added to `requirements/base.txt`; P5/D3 render through `ui.markdown.render_markdown` (ADR-005).
 
 **Residual risk (accepted, Low):** duplicate URL *names* for `ui-case-template-list` and the procedure routes pre-date this wave (present in `HEAD`) and were left untouched; two new guard modules are source-level parsers (they fail on a shape change, which is the intended behaviour but needs a matching edit).
 
@@ -275,10 +275,10 @@ Plan: `docs/planning/PLAN-2026-10-12-viewer-role-enforcement.md`. Verification:
 
 **Residual risk (accepted, Low) — reported by the review, not fixed:**
 
-- **Django admin is outside the role model** (round-2 review **L2** — kept open, tracked as `TODO §11.5`). `role` is orthogonal to `is_staff`/`is_superuser`, and
-  `/admin/` is not reached by any of the three enforcement layers. A viewer who is also `is_staff`
-  keeps whatever the admin site grants them. Mitigation is deployment-side (do not grant `is_staff`
-  to a viewer) — a structural fix (an admin `has_permission` hook) is tracked as a follow-up.
+- **Django admin is outside the role model** (round-2 review **L2** — **resolved in §11.5-L2/I1**).
+  `role` was orthogonal to `is_staff`/`is_superuser`, so `/admin/` was not reached by any of the three
+  enforcement layers. `User.clean()` and an admin `has_permission` hook now deny viewer-role users,
+  with log-forging sanitization; see `COMPLETED.md`.
 - **Layer 3 is UX, not a boundary.** `can_mutate` guards keep dead controls off the page; the server
   layers are the guarantee, and the route-enumeration sweeps are what catch drift.
 - **Django's own 404 logger still writes `request.path` verbatim** (`django.request`), so an
