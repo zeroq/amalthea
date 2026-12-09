@@ -127,9 +127,9 @@ dialog.cheatsheet-modal {
 
 /* Settings: organisation delete — tenant-data blocker + member handling. */
 .blockers-warning {
-  color: var(--color-text-warn);
-  background: var(--color-bg-warn);
-  border: 1px solid var(--color-line-warn);
+  color: var(--color-warn);
+  background: color-mix(in oklab, var(--color-warn) 12%, var(--color-bg-raised));
+  border: 1px solid color-mix(in oklab, var(--color-warn) 45%, var(--color-line));
   border-radius: var(--radius);
   padding: 12px;
   margin-bottom: 16px;

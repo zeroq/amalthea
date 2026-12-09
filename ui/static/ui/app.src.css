@@ -1589,3 +1589,178 @@ a.rail-org-name:hover {
 .case-number { color: var(--color-text-dim); font-variant-numeric: tabular-nums; }
 .search-form { margin-bottom: var(--gap); }
 .search-form .btn { margin-top: 0; }
+
+/* ============================================================================
+   Component-class completion — PLAN-2026-12-09-undefined-component-classes
+
+   Templates referenced these component names before any rule existed. Every
+   rule below uses the theme tokens defined in @theme above; no new colour
+   tokens are introduced. `tests/conformance/test_ui_css_tokens.py` enforces
+   that every literal class a template uses is defined here or in modal.css.
+   ============================================================================ */
+
+/* --- Tables --------------------------------------------------------------- */
+/* Action cells hold one or two `.btn-sm` controls; keep them on one line. */
+td.actions { text-align: right; white-space: nowrap; }
+td.actions .btn { margin: 0 0 0 6px; }
+.actions:not(td) { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.actions:not(td) .btn { margin-top: 0; }
+.approval-row td { vertical-align: middle; }
+/* Organisation columns widen the settings tables; let those tables size to content. */
+.data-table--with-org { table-layout: auto; }
+
+/* --- Cards ---------------------------------------------------------------- */
+.card-body > :first-child { margin-top: 0; }
+.card-body > :last-child { margin-bottom: 0; }
+.card-title { margin: 0; font-size: 14px; font-weight: 600; }
+.card-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.card-actions .btn { margin-top: 0; }
+.card-section { margin-top: 10px; }
+.search-section .card-section { margin-top: 0; }
+.proposals-card { margin-bottom: 0; }
+.proposals-card .card-header { margin-bottom: 8px; }
+.case-link { font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.brand-text { letter-spacing: -.01em; font-size: 15px; }
+.cheatsheet-header-title { margin: 0; font-size: 16px; font-weight: 600; }
+.small-width { max-width: 240px; }
+
+/* --- Forms ---------------------------------------------------------------- */
+.form, .bulk-form, .tag-form { margin: 0; }
+.btn-form { display: inline; margin: 0; }
+.form-group { margin: 0 0 14px; }
+.form-group > :last-child { margin-bottom: 0; }
+.form-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 0 16px;
+}
+.form-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 16px; }
+.form-actions .btn { margin-top: 0; }
+.settings-form { max-width: 900px; }
+.settings-form fieldset { border: 0; margin: 0 0 18px; padding: 0; }
+.settings-form legend {
+  color: var(--color-text-dim);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+  padding: 0;
+  margin: 0 0 10px;
+}
+.field-hint { color: var(--color-text-dim); margin: 6px 0 0; font-size: 12px; }
+.helper-text { color: var(--color-text-faint); margin: 4px 0 0; font-size: 12px; }
+.hint-block {
+  background: var(--color-bg-inset);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius);
+  margin: 0 0 var(--gap);
+  padding: 12px 14px;
+}
+.hint-block--compact { padding: 8px 12px; margin-bottom: 12px; }
+.hint-block > :first-child { margin-top: 0; }
+.hint-block > :last-child { margin-bottom: 0; }
+.readonly-value {
+  display: inline-block;
+  background: var(--color-bg-inset);
+  border: 1px solid var(--color-line);
+  border-radius: 6px;
+  color: var(--color-text);
+  padding: 6px 10px;
+}
+.radio-group, .path-options { border: 0; margin: 0 0 14px; padding: 0; }
+.radio-group legend, .path-options legend { margin: 0 0 6px; padding: 0; }
+.radio-option, .scope-option {
+  align-items: center;
+  color: var(--color-text);
+  cursor: pointer;
+  display: flex;
+  gap: 8px;
+  margin: 6px 0;
+}
+.radio-option input[type="checkbox"], .radio-option input[type="radio"],
+.scope-option input[type="checkbox"], .scope-option input[type="radio"] {
+  flex: none;
+  margin: 0;
+}
+.scope-option code { white-space: nowrap; }
+
+/* --- Containment ---------------------------------------------------------- */
+.containment-fieldset { border: 0; margin: 0 0 14px; padding: 0; }
+.containment-fieldset > legend {
+  color: var(--color-text-dim);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+  margin: 0 0 8px;
+  padding: 0;
+}
+.containment-actions { display: grid; gap: 2px; margin: 6px 0 12px; }
+.containment-other-row { margin-top: 10px; }
+.empty-state { color: var(--color-text-faint); font-style: italic; margin: 4px 0; }
+
+/* --- Banners, notices, badges --------------------------------------------- */
+.banner {
+  background: var(--color-bg-raised);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius);
+  margin: 0 0 var(--gap);
+  padding: 12px 16px;
+}
+.banner--warning {
+  background: color-mix(in oklab, var(--color-warn) 10%, var(--color-bg-raised));
+  border-color: color-mix(in oklab, var(--color-warn) 50%, var(--color-line));
+  color: var(--color-text);
+}
+.banner--error {
+  background: color-mix(in oklab, var(--color-err) 10%, var(--color-bg-raised));
+  border-color: color-mix(in oklab, var(--color-err) 50%, var(--color-line));
+}
+.banner > :first-child { margin-top: 0; }
+.banner > :last-child { margin-bottom: 0; }
+.notice {
+  background: var(--color-bg-raised);
+  border-left: 3px solid var(--color-line-strong);
+  border-radius: var(--radius);
+  color: var(--color-text-dim);
+  margin: 0 0 14px;
+  padding: 10px 14px;
+}
+.notice-warn { border-left-color: var(--color-warn); color: var(--color-text); }
+.badge-success {
+  background: color-mix(in oklab, var(--color-ok) 18%, transparent);
+  border: 1px solid color-mix(in oklab, var(--color-ok) 55%, transparent);
+  color: var(--color-ok);
+}
+
+/* --- Modal + token surfaces ----------------------------------------------- */
+.modal-cancel { margin-top: 0; }
+.token-created {
+  background: color-mix(in oklab, var(--color-ok) 8%, var(--color-bg-raised));
+  border: 1px solid color-mix(in oklab, var(--color-ok) 45%, var(--color-line));
+  border-radius: var(--radius);
+  padding: 14px;
+}
+.token-created .token-warning { margin-bottom: 14px; }
+.token-created > :last-child { margin-bottom: 0; }
+.token-revoked-at, .token-deactivated-at { white-space: nowrap; }
+
+/* --- Data display --------------------------------------------------------- */
+.arguments-json, .json {
+  background: var(--color-bg-inset);
+  border: 1px solid var(--color-line);
+  border-radius: 6px;
+  margin: 8px 0 0;
+  max-width: 100%;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  padding: 10px 12px;
+  white-space: pre-wrap;
+}
+.arguments-json { max-height: 320px; }
+.json { max-height: 420px; }
+.pager-sizes { align-items: center; display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.pager-sizes .btn { margin-top: 0; }
+.remove-header { margin-top: 0; padding: 4px 10px; font-size: 12px; }
+.remove-header:hover { border-color: var(--color-err); color: var(--color-err); }
+.tl-task-note:before { background: var(--color-accent-dim); }

@@ -33,22 +33,27 @@ to vanish entirely after the Phase A split.
 
 The sixth guard (AC-9) — layout-standardization components are defined — asserts that the CSS
 classes *this wave owns* (the ``.control-row`` utility it introduces) are backed by a real rule in
-the stylesheet, so a template can reference them and render correctly. See
-``test_wave_layout_components_are_defined`` for why the guard is deliberately *scoped* rather than a
-blanket "every referenced class is defined" check: a blanket check fails today on a large backlog of
-*pre-existing* undefined component classes (the ``modal-*`` and ``token-*`` families, etc.), whose
-remediation is a separate design wave — not something to paper over with invented rules (which is
-exactly how an earlier attempt at this guard went wrong). The backlog is reported as a non-fatal
-warning instead.
+the stylesheet, so a template can reference them and render correctly.
+
+The seventh guard — every referenced component class is defined — was originally informational
+because of a pre-existing backlog. That backlog was closed by
+``PLAN-2026-12-09-undefined-component-classes``: the scan now unions every stylesheet ``base.html``
+loads (``app.css`` **and** ``modal.css``), and template expressions are stripped *before* class
+attributes are matched so quotes inside ``{% … %}`` cannot truncate an attribute. The guard now
+fails on any undefined class, which is what prevents the debt from regrowing.
 """
 
 from __future__ import annotations
 
 import re
-import warnings
 from pathlib import Path
 
-STYLESHEET = Path(__file__).resolve().parents[2] / "ui" / "static" / "ui" / "app.css"
+UI_STATIC = Path(__file__).resolve().parents[2] / "ui" / "static" / "ui"
+STYLESHEET = UI_STATIC / "app.css"
+#: Every stylesheet ``ui/templates/ui/base.html`` loads. `modal.css` is hand-written and not part of
+#: the Tailwind artifact, but its classes are just as real to a rendered template. Keep this in sync
+#: with the `<link rel="stylesheet">` tags in base.html.
+SHIPPED_STYLESHEETS = (STYLESHEET, UI_STATIC / "modal.css")
 TEMPLATE_DIR = Path(__file__).resolve().parents[2] / "ui" / "templates"
 
 DEFINED_RE = re.compile(r"(--color-[a-zA-Z0-9-]+)\s*:")
@@ -220,6 +225,11 @@ def _stylesheet() -> str:
     return STYLESHEET.read_text(encoding="utf-8")
 
 
+def _shipped_css() -> str:
+    """The concatenation of every stylesheet base.html loads."""
+    return "\n".join(path.read_text(encoding="utf-8") for path in SHIPPED_STYLESHEETS)
+
+
 def _defined_class_selectors(css: str) -> set[str]:
     """Every class token that appears as a selector in the stylesheet."""
     defined: set[str] = set()
@@ -229,21 +239,33 @@ def _defined_class_selectors(css: str) -> set[str]:
     return defined
 
 
-def _referenced_literal_classes() -> set[str]:
-    """Literal class tokens referenced from ``class="…"`` attributes across templates.
+def _classes_in_template_text(text: str) -> set[str]:
+    """Literal class tokens referenced from ``class="…"`` attributes in one template.
 
-    Template expressions (``{{ … }}`` / ``{% … %}``) are removed first, so dynamic fragments such as
-    ``sev-{{ sev_class }}`` do not leak a bogus ``sev-`` token. Tokens that are an incomplete
-    dynamic prefix (ending in ``-``) and known Django keywords are dropped.
+    Template expressions (``{{ … }}`` / ``{% … %}``) are removed *before* attributes are matched.
+    Doing it the other way round is a real bug: ``class="task-due{% if task.due_date|date:"U" <
+    now_u %} is-overdue{% endif %}"`` contains a quote inside the ``{% if %}`` expression, so an
+    attribute regex that runs first stops at that quote and leaks the expression's words
+    (``date``, ``due_date``) as phantom classes.
+
+    Tokens that are an incomplete dynamic prefix (ending in ``-``) and known Django keywords are
+    dropped.
     """
     found: set[str] = set()
+    cleaned = _TEMPLATE_EXPR_RE.sub(" ", text)
+    for match in _ATTR_RE.finditer(cleaned):
+        for token in _TOKEN_RE.findall(match.group(1)):
+            if token.endswith("-") or token in _TEMPLATE_KEYWORDS:
+                continue
+            found.add(token)
+    return found
+
+
+def _referenced_literal_classes() -> set[str]:
+    """Literal class tokens referenced from ``class="…"`` attributes across templates."""
+    found: set[str] = set()
     for template in TEMPLATE_DIR.rglob("*.html"):
-        for match in _ATTR_RE.finditer(template.read_text(encoding="utf-8")):
-            cleaned = _TEMPLATE_EXPR_RE.sub(" ", match.group(1))
-            for token in _TOKEN_RE.findall(cleaned):
-                if token.endswith("-") or token in _TEMPLATE_KEYWORDS:
-                    continue
-                found.add(token)
+        found |= _classes_in_template_text(template.read_text(encoding="utf-8"))
     return found
 
 
@@ -254,13 +276,13 @@ def _is_tailwind_utility(cls: str) -> bool:
 
 
 def test_every_color_token_used_is_defined() -> None:
-    css = _stylesheet()
+    css = _shipped_css()
     defined = set(DEFINED_RE.findall(css))
     used = set(USED_RE.findall(css))
     missing = sorted(used - defined)
 
     assert not missing, (
-        "app.css references undefined --color-* tokens: "
+        "shipped stylesheets reference undefined --color-* tokens: "
         + ", ".join(missing)
         + " — an undefined var() drops the whole declaration silently. "
         "Use the theme tokens (--color-text, --color-text-dim, --color-line, --color-bg, "
@@ -269,9 +291,9 @@ def test_every_color_token_used_is_defined() -> None:
 
 
 def test_no_rule_removes_the_focus_outline() -> None:
-    offenders = [line.strip() for line in _stylesheet().split("}") if OUTLINE_NONE_RE.search(line)]
+    offenders = [line.strip() for line in _shipped_css().split("}") if OUTLINE_NONE_RE.search(line)]
     assert not offenders, (
-        "app.css sets `outline: none`, which removes the keyboard focus indicator: "
+        "shipped stylesheets set `outline: none`, which removes the keyboard focus indicator: "
         f"{offenders!r}. Keep the global `:focus-visible` outline, or pair the rule with an "
         "explicit non-colour focus style."
     )
@@ -368,27 +390,51 @@ def test_wave_layout_components_are_defined() -> None:
     check is **not** used because it fails on a pre-existing backlog (see the backlog test below),
     and forcing it green is precisely what led an earlier attempt to invent ~11 component styles.
     """
-    defined = _defined_class_selectors(_stylesheet())
+    defined = _defined_class_selectors(_shipped_css())
     missing = sorted(WAVE_COMPONENT_CLASSES - defined)
     assert not missing, (
         "Layout-standardization component classes are referenced by templates but have no rule in "
-        f"app.css: {missing}. The control-group layout (`.control-row`) depends on these rules "
-        "existing."
+        f"the shipped stylesheets: {missing}. The control-group layout (`.control-row`) depends on "
+        "these rules existing."
     )
 
 
-def test_pre_existing_undefined_component_classes_are_reported() -> None:
-    """Informational (non-fatal) — surface the undefined-component backlog without failing CI.
+def test_class_extractor_does_not_leak_expressions_with_quotes() -> None:
+    """A quote inside ``{% … %}`` must not truncate the surrounding class attribute.
 
-    Scanning every literal ``class`` token in templates against the stylesheet reveals a sizeable
-    set of **pre-existing** project classes with no rule (the ``modal-*`` family, ``token-*``,
-    ``pager-sizes``, ``readonly-value``, …). These are styling gaps that predate this wave; the
-    modals, for instance, currently render with only the native ``<dialog>`` defaults. Fixing them
-    is a design task (AGENTS.md §6 forbids design changes here), so this test *reports* them rather
-    than asserting their absence. It still fails if the extraction machinery itself breaks (so the
-    report can't silently go empty by accident), which keeps the check honest.
+    Regression: the original extractor matched ``class="…"`` first, so
+    ``class="task-due{% if task.due_date|date:"U" < now_u %} is-overdue{% endif %}"`` stopped at
+    the quote before ``U`` and reported ``date``/``due_date`` as component classes.
     """
-    defined = _defined_class_selectors(_stylesheet())
+    text = (
+        '<time class="task-due{% if task.due_date|date:"U" < now_u %} is-overdue'
+        '{% endif %}" datetime="{{ task.due_date|date:"c" }}">'
+    )
+    classes = _classes_in_template_text(text)
+    assert classes == {"task-due", "is-overdue"}, classes
+
+
+def test_modal_stylesheet_classes_count_as_defined() -> None:
+    """``base.html`` loads ``modal.css``; its classes must not be reported as undefined."""
+    defined = _defined_class_selectors(_shipped_css())
+    undefined = {
+        cls
+        for cls in _referenced_literal_classes()
+        if cls not in defined and not cls.startswith("fa-") and not _is_tailwind_utility(cls)
+    }
+    # `token-display`/`.choice`/`.target-org` are authored only in modal.css.
+    assert not ({"token-display", "choice", "target-org"} & undefined), sorted(undefined)
+
+
+def test_all_referenced_component_classes_are_defined() -> None:
+    """Hard guard: no template may reference a project class with no shipped rule.
+
+    This started life as a non-fatal warning over a pre-existing backlog. That backlog was closed
+    by ``PLAN-2026-12-09-undefined-component-classes``; a new undefined class now fails CI instead
+    of accumulating silently. Dynamic fragments are stripped by the extractor; a genuinely new
+    component must ship with a rule.
+    """
+    defined = _defined_class_selectors(_shipped_css())
     referenced = _referenced_literal_classes()
     undefined = {
         cls
@@ -398,14 +444,12 @@ def test_pre_existing_undefined_component_classes_are_reported() -> None:
         and not _is_tailwind_utility(cls)
     }
 
-    # Sanity: the extractor must find *something* — an empty report would mean the scan silently
-    # stopped working, which is the failure mode this test exists to avoid.
+    # Sanity: the extractor must find *something* — an empty scan would make the assertion vacuous.
     assert referenced, "class extractor found no tokens at all — the scan is broken."
 
-    if undefined:
-        warnings.warn(
-            "Pre-existing project classes referenced in templates but not defined in app.css "
-            f"({len(undefined)}): {', '.join(sorted(undefined))}. Fixing these requires a design "
-            "decision (out of scope for the layout-standardization wave); tracked as follow-up.",
-            stacklevel=1,
-        )
+    assert not undefined, (
+        "Project classes referenced in templates but defined in no shipped stylesheet "
+        f"({len(undefined)}): {', '.join(sorted(undefined))}. Add a rule to "
+        "`ui/static/ui/app.src.css` (then `make css`) or `ui/static/ui/modal.css`, or use an "
+        "existing component. See PLAN-2026-12-09-undefined-component-classes."
+    )

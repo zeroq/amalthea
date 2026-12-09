@@ -12,7 +12,7 @@
     </div>
     <div class="card-body">
       <p class="dim">There are {{ proposals_pending }} pending proposal{% if proposals_pending != 1 %}s{% endif %}.</p>
-      <a href="{% url 'ui-approvals-list' %}?target=case:{{ case.number }}" class="btn btn-secondary small-width">
+      <a href="{% url 'ui-approvals-list' %}?target=case:{{ case.number }}" class="btn small-width">
         Review proposals
         <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
       </a>

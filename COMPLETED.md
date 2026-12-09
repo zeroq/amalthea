@@ -2,10 +2,40 @@
 
 Finished work, with the evidence that it actually happened. Open items live in
 [`TODO.md`](./TODO.md).
-Last updated: 2026-12-07
+Last updated: 2026-12-09
 
 Items are only listed here once independently verified. Where code exists but an acceptance criterion
 is still unproven, the item says so explicitly and the verification gap is cross-linked in `TODO.md`.
+
+## 2026-12-09 — **Undefined component-class remediation (52 classes)**
+
+Plan: `docs/planning/PLAN-2026-12-09-undefined-component-classes.md`. Verification:
+`docs/verification/VERIFY-2026-12-09-undefined-component-classes.md` — **Pass**, 15/15 ACs,
+0 deviations. Implementation is in the working tree (uncommitted at verification time).
+
+The layout-wave warning reported 72 undefined classes; two false-positive sources inflated it:
+`modal.css` was ignored although `base.html` loads it (17 classes, plus `token-warning` now defined in
+`app.css`), and the class-attribute regex truncated at quotes inside `{% … %}`, leaking `date` and
+`due_date`. The real set was 52.
+
+- [x] **Guard accuracy.** The undefined-class scan now unions every stylesheet `base.html` loads
+  (`app.css` + `modal.css`), strips template expressions before matching `class="…"`, and fails CI
+  instead of warning. `test_ui_css_tokens.py` grew from 7 to 9 tests; the CSS warning is gone.
+- [x] **Styling.** A new "Component-class completion" section in `app.src.css` defines the 52 classes
+  with theme tokens (tables, cards, forms, containment, banners/notices, tokens, JSON blocks, pager).
+  `make css` regenerated the artifact; `make css-check` green.
+- [x] **Alias removal.** Templates no longer use `btn-secondary` (→ `btn`), `btn-danger` (→ `btn
+  btn-err`), `input-dark` (removed), or `small` (→ `text-xs`).
+- [x] **Latent token bug.** `modal.css` `.blockers-warning` referenced three non-existent
+  `--color-*-warn` tokens; it now uses `--color-warn` + `color-mix`. The `--color-*` token guard
+  scans every shipped stylesheet.
+
+Evidence: CSS guard **9 passed**, zero warnings; 365 targeted UI/conformance tests passed; verifier
+spot-check **70/70**; `make check-fast` green. R11 probes: app-only scoping re-reports the modal
+classes; the old extractor leaks `date`/`due_date`; an injected `zzz-guard-probe-undefined` class
+fails the hard guard (template removed, `app.css` byte-identical afterwards).
+
+---
 
 ## 2026-12-07 — **§8.5 Mutation coverage for behaviour contracts**
 
