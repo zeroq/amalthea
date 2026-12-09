@@ -33,9 +33,10 @@ built) = zero surviving mutants on changed lines.
 
 Evidence: standard **255 passed**; guards + standard **263 passed**; `make check` green;
 `make check-ci` **309 passed**. R11 neutralisation: replacing the helper with a no-op made **all
-eight guards fail**; the helper was restored byte-identically. The full suite is user-owned; the
-latest user-run baseline is 4654, and these changes add 62 tests (54 in the standard + 8 guards), so
-the next full run should report **4716**.
+eight guards fail**; the helper was restored byte-identically. The full suite (user-run,
+2026-12-07) is green: **4717 passed, 8 skipped, 15 warnings, 2 subtests passed in 1359.81s**. The
+pre-§8.5 baseline was 4655 (the recorded 4654 was one test stale); §8.5 adds 62 tests (54 in the
+standard + 8 guards), which matches the delta.
 
 Known limitation (plan §5.6): the escalation guard proves the ledger half of the contract, not the
 `@transaction.atomic` decorator, which is applied at import time and cannot be mutated from a test.
@@ -48,8 +49,8 @@ Plan + acceptance criteria + resolved Q1–Q5 decisions: `TODO.md` §26 (removed
 Verification: `docs/verification/VERIFY-2026-12-07-rdap-domain-lookup.md` — **Pass**, 8/8 ACs,
 0 deviations, plus a post-verification security addendum. Committed `b29f242d`
 (`feat(automation): RDAP domain lookup enrichment`); pushed `bcc70f0d..b29f242d`.
-Full suite is user-owned; the latest user-run baseline is 4654 passed (this module adds 2 tests, so
-the next full run should report 4656).
+Full suite (user-run, 2026-12-07): **4717 passed, 8 skipped, 15 warnings, 2 subtests passed in
+1359.81s**; this module's tests are included.
 
 - [x] **T1 — Script.** `automation/scripts/rdap_domain_lookup.py` normalises the observable to a
   lowercase hostname, gates on `observable_type == "domain"` (non-domain → short skip line, no
