@@ -11,7 +11,8 @@ is still unproven, the item says so explicitly and the verification gap is cross
 
 Plan: `docs/planning/PLAN-2026-12-09-undefined-component-classes.md`. Verification:
 `docs/verification/VERIFY-2026-12-09-undefined-component-classes.md` — **Pass**, 15/15 ACs,
-0 deviations. Implementation is in the working tree (uncommitted at verification time).
+0 deviations. Committed `e9868efb`
+(`fix(ui): close the undefined component-class backlog`); pushed.
 
 The layout-wave warning reported 72 undefined classes; two false-positive sources inflated it:
 `modal.css` was ignored although `base.html` loads it (17 classes, plus `token-warning` now defined in
@@ -31,7 +32,9 @@ The layout-wave warning reported 72 undefined classes; two false-positive source
   scans every shipped stylesheet.
 
 Evidence: CSS guard **9 passed**, zero warnings; 365 targeted UI/conformance tests passed; verifier
-spot-check **70/70**; `make check-fast` green. R11 probes: app-only scoping re-reports the modal
+spot-check **70/70**; `make check-fast` green. Full suite (user-run, 2026-12-09): **4719 passed,
+8 skipped, 0 warnings, 2 subtests passed in 1086.46s** — +2 tests over the 4717 baseline (the two new
+guard tests), and the 15 warnings are gone. R11 probes: app-only scoping re-reports the modal
 classes; the old extractor leaks `date`/`due_date`; an injected `zzz-guard-probe-undefined` class
 fails the hard guard (template removed, `app.css` byte-identical afterwards).
 
