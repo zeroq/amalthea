@@ -3,6 +3,7 @@
 Open work only. Shipped work and closed-item history live in [`COMPLETED.md`](./COMPLETED.md).
 Last updated: 2026-12-07 — full suite green at **4717**; §8.5 closed.
 Latest user-run full suite: **4717 passed, 8 skipped, 15 warnings, 2 subtests passed in 1359.81s (0:22:39)**.
+The 14 naive-datetime warnings from the raw-click-map tests are fixed; the next run should report **1 warning**.
 
 ---
 

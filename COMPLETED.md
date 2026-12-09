@@ -36,7 +36,8 @@ Evidence: standard **255 passed**; guards + standard **263 passed**; `make check
 eight guards fail**; the helper was restored byte-identically. The full suite (user-run,
 2026-12-07) is green: **4717 passed, 8 skipped, 15 warnings, 2 subtests passed in 1359.81s**. The
 pre-§8.5 baseline was 4655 (the recorded 4654 was one test stale); §8.5 adds 62 tests (54 in the
-standard + 8 guards), which matches the delta.
+standard + 8 guards), which matches the delta. A follow-up made the raw-click-map fixtures pass
+timezone-aware dates, removing 14 `RuntimeWarning`s (test count unchanged; next run: 1 warning).
 
 Known limitation (plan §5.6): the escalation guard proves the ledger half of the contract, not the
 `@transaction.atomic` decorator, which is applied at import time and cannot be mutated from a test.

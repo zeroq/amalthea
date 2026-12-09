@@ -12,10 +12,12 @@ See TODO.md §17 and the implementation in:
 from __future__ import annotations
 
 import re
+from datetime import datetime
 
 import pytest
 from django.test import Client
 from django.urls import reverse
+from django.utils import timezone
 
 from alerts.models import Alert, AlertStatus
 from identity.models import Organisation, User
@@ -23,6 +25,10 @@ from ingest.models import IngestionSource
 from observables.models import ObservableType
 
 pytestmark = pytest.mark.django_db
+
+#: Aware datetime: Alert.date is a DateTimeField and a naive string argument emits a
+#: RuntimeWarning under USE_TZ (and is interpreted in the default timezone anyway).
+ALERT_DATE = timezone.make_aware(datetime(2026, 1, 1))
 
 
 # ---------------------------------------------------------------------------
@@ -100,7 +106,7 @@ def test_raw_tab_has_json_tree_and_leaf_paths(
         org,
         source_ref="ref1",
         payload={"iocs": {"ip": "1.2.3.4", "arr": [{"h": "x"}]}},
-        date="2026-01-01",
+        date=ALERT_DATE,
     )
     response = client.get(_url(source) + "?tab=raw-data")
     body = response.content.decode()
@@ -135,7 +141,7 @@ def test_raw_tab_json_tree_escapes_keys_and_values(
         org,
         source_ref="ref-xss",
         payload={"<b>k</b>": "<script>alert(1)</script>"},
-        date="2026-01-01",
+        date=ALERT_DATE,
     )
     response = client.get(_url(source) + "?tab=raw-data")
     body = response.content.decode()
@@ -155,7 +161,7 @@ def test_raw_tab_always_contains_modal_markup(
     # Create an ObservableType so the test can verify it appears as an option
     ObservableType.objects.create(name="IP", is_case_sensitive=False)
     _make_alert(
-        source, org, source_ref="ref1", payload={"iocs": {"ip": "1.2.3.4"}}, date="2026-01-01"
+        source, org, source_ref="ref1", payload={"iocs": {"ip": "1.2.3.4"}}, date=ALERT_DATE
     )
     response = client.get(_url(source) + "?tab=raw-data")
     body = response.content.decode()
@@ -195,7 +201,7 @@ def test_raw_tab_has_external_json_map_script(
         org,
         source_ref="ref1",
         payload={"note": "<script>alert(1)</script>"},
-        date="2026-01-01",
+        date=ALERT_DATE,
     )
     response = client.get(_url(source) + "?tab=raw-data")
     body = response.content.decode()
@@ -216,7 +222,7 @@ def test_raw_tab_no_inline_script_executing_payload(
         org,
         source_ref="ref1",
         payload={"note": "<script>alert(1)</script>"},
-        date="2026-01-01",
+        date=ALERT_DATE,
     )
     response = client.get(_url(source) + "?tab=raw-data")
     body = response.content.decode()
@@ -242,7 +248,7 @@ def test_mapping_tab_with_prefill_has_hint_and_data_prefilled(
         org,
         source_ref="ref1",
         payload={"actor": {"email": "user@example.com"}},
-        date="2026-01-01",
+        date=ALERT_DATE,
     )
     response = client.get(_url(source) + "?tab=mapping&map_target=title&map_path=$.actor.email")
     body = response.content.decode()
@@ -268,7 +274,7 @@ def test_observable_tab_prefill_observable_type(
     """Observable Mapping tab with map_target=observable: prefill observable_paths__IP."""
     ObservableType.objects.create(name="IP", is_case_sensitive=False)
     _make_alert(
-        source, org, source_ref="ref1", payload={"iocs": {"ip": "1.2.3.4"}}, date="2026-01-01"
+        source, org, source_ref="ref1", payload={"iocs": {"ip": "1.2.3.4"}}, date=ALERT_DATE
     )
     response = client.get(
         _url(source)

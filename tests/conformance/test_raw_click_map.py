@@ -9,9 +9,12 @@ See TODO.md §17 and the implementation in:
 
 from __future__ import annotations
 
+from datetime import datetime
+
 import pytest
 from django.test import Client
 from django.urls import reverse
+from django.utils import timezone
 
 from alerts.models import Alert, AlertStatus
 from identity.models import Organisation, User
@@ -19,6 +22,10 @@ from ingest.models import IngestionSource
 from observables.models import ObservableType
 
 pytestmark = pytest.mark.django_db
+
+#: Aware datetime: Alert.date is a DateTimeField and a naive string argument emits a
+#: RuntimeWarning under USE_TZ (and is interpreted in the default timezone anyway).
+ALERT_DATE = timezone.make_aware(datetime(2026, 1, 1))
 
 
 # ---------------------------------------------------------------------------
@@ -378,7 +385,7 @@ def test_get_mapping_tab_with_prefill_title_path(
 ) -> None:
     """GET ?tab=mapping&map_target=title&map_path=$.iocs.ip → 200, path appended to textarea."""
     _make_alert(
-        source, org, source_ref="ref1", payload={"iocs": {"ip": "1.2.3.4"}}, date="2026-01-01"
+        source, org, source_ref="ref1", payload={"iocs": {"ip": "1.2.3.4"}}, date=ALERT_DATE
     )
     response = client.get(_url(source) + "?tab=mapping&map_target=title&map_path=$.iocs.ip")
     body = response.content.decode()
@@ -398,7 +405,7 @@ def test_get_mapping_tab_dedup_path_already_present(
 ) -> None:
     """Path already present → appears once after re-render with prefill."""
     _make_alert(
-        source, org, source_ref="ref1", payload={"iocs": {"ip": "1.2.3.4"}}, date="2026-01-01"
+        source, org, source_ref="ref1", payload={"iocs": {"ip": "1.2.3.4"}}, date=ALERT_DATE
     )
     # First request adds the path
     client.get(_url(source) + "?tab=mapping&map_target=title&map_path=$.iocs.ip")
@@ -423,7 +430,7 @@ def test_get_mapping_tab_invalid_target_ignored(
 ) -> None:
     """Invalid target → silently ignored, no append, normal render."""
     _make_alert(
-        source, org, source_ref="ref1", payload={"iocs": {"ip": "1.2.3.4"}}, date="2026-01-01"
+        source, org, source_ref="ref1", payload={"iocs": {"ip": "1.2.3.4"}}, date=ALERT_DATE
     )
     response = client.get(_url(source) + "?tab=mapping&map_target=invalid_target&map_path=$.foo")
     assert response.status_code == 200
@@ -439,7 +446,7 @@ def test_get_mapping_tab_invalid_path_ignored(
 ) -> None:
     """Invalid JSONPath → silently ignored, no append."""
     _make_alert(
-        source, org, source_ref="ref1", payload={"iocs": {"ip": "1.2.3.4"}}, date="2026-01-01"
+        source, org, source_ref="ref1", payload={"iocs": {"ip": "1.2.3.4"}}, date=ALERT_DATE
     )
     response = client.get(_url(source) + "?tab=mapping&map_target=title&map_path=not-a-path")
     body = response.content.decode()
@@ -460,7 +467,7 @@ def test_get_mapping_tab_observable_prefill(
     # Create an observable type first
     ObservableType.objects.create(name="IP", is_case_sensitive=False)
     _make_alert(
-        source, org, source_ref="ref1", payload={"iocs": {"ip": "1.2.3.4"}}, date="2026-01-01"
+        source, org, source_ref="ref1", payload={"iocs": {"ip": "1.2.3.4"}}, date=ALERT_DATE
     )
     response = client.get(
         _url(source)
@@ -485,7 +492,7 @@ def test_get_mapping_tab_observable_prefill_config_unchanged(
     """observable prefill: stored config unchanged, only the UI is prefilled."""
     ObservableType.objects.create(name="IP", is_case_sensitive=False)
     _make_alert(
-        source, org, source_ref="ref1", payload={"iocs": {"ip": "1.2.3.4"}}, date="2026-01-01"
+        source, org, source_ref="ref1", payload={"iocs": {"ip": "1.2.3.4"}}, date=ALERT_DATE
     )
     response = client.get(
         _url(source)
@@ -526,7 +533,7 @@ def test_get_mapping_tab_reflected_script_escaped(
         org,
         source_ref="ref1",
         payload={"note": "<script>alert(1)</script>"},
-        date="2026-01-01",
+        date=ALERT_DATE,
     )
     response = client.get(_url(source) + "?tab=mapping&map_target=title&map_path=<script>")
     assert response.status_code == 200
