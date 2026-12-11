@@ -166,6 +166,17 @@ urlpatterns = [
         views.case_observable_remove,
         name="ui-case-observable-remove",
     ),
+    # P2 — "Add existing" observable picker routes.
+    path(
+        "cases/<str:case_id>/observables/available",
+        views.case_observable_available,
+        name="ui-case-observable-available",
+    ),
+    path(
+        "cases/<str:case_id>/observable/add-existing",
+        views.case_observable_add_existing,
+        name="ui-case-observable-add-existing",
+    ),
     # Observable Suggestions (P6)
     path(
         "cases/<str:case_id>/suggestions/bulk-accept",

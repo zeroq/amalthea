@@ -178,6 +178,8 @@ from .ingestion_tokens import (
 from .observables import (
     _render_observable_edit_form,
     case_extract_observables,
+    case_observable_add_existing,
+    case_observable_available,
     case_observable_create,
     case_observable_remove,
     case_observable_update,
@@ -329,6 +331,8 @@ __all__ = [
     "case_import_ui",
     "case_list",
     "case_merge",
+    "case_observable_add_existing",
+    "case_observable_available",
     "case_observable_create",
     "case_observable_remove",
     "case_observable_update",

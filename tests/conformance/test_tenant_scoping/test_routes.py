@@ -742,6 +742,7 @@ class TestUIRouteEnumerationConformance:
             "ui-task-source-payload": {"task_id": str(self.task1.id)},
             "ui-case-export": {"case_id": str(self.case1.number)},
             "ui-case-edit": {"case_id": str(self.case1.number)},
+            "ui-case-observable-available": {"case_id": str(self.case1.number)},
             "ui-observable-list": {},
             "ui-observable-detail": {"observable_id": str(self.obs1.id)},
             "ui-observable-edit": {"observable_id": str(self.obs1.id)},

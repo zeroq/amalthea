@@ -2,10 +2,40 @@
 
 Finished work, with the evidence that it actually happened. Open items live in
 [`TODO.md`](./TODO.md).
-Last updated: 2026-12-09
+Last updated: 2026-12-11
 
 Items are only listed here once independently verified. Where code exists but an acceptance criterion
 is still unproven, the item says so explicitly and the verification gap is cross-linked in `TODO.md`.
+
+## 2026-12-11 — **§27 Add an existing observable to a case**
+
+Plan: `docs/planning/PLAN-2026-12-09-add-existing-observables.md`. Verification:
+`docs/verification/VERIFY-2026-12-11-add-existing-observables.md` — **Pass**, 16/16 ACs,
+0 deviations. Full suite (user-run, 2026-12-11): **4748 passed, 8 skipped, 2 subtests passed in
+779.42s**. Implementation is in the worktree; commit pending.
+
+- [x] **UI.** “+ Add existing” sits beside “+ New artifact” on the Observables tab, gated by
+  `resolve_case(..., write=True)`. The modal reuses `_modal.html`/`modal.js`, has a search input,
+  type filter, keyboard-selectable radios, and a `role="status"` count. No new JavaScript.
+- [x] **Backend.** New `observables/picker.py` helper and two UI routes: the HTMX results partial
+  and the link POST. Candidate queries are owner-org scoped, exclude already-linked rows, cap `q`
+  at 200 chars, fetch 21 rows to detect “more”, and order prefix matches first.
+- [x] **Link semantics.** `CaseObservable.get_or_create` is idempotent; a new link dispatches
+  `observable.created` exactly once and writes one `artifact-linked` `TimelineEvent`. A re-post
+  writes nothing. Existing observable metadata and tags are never mutated.
+- [x] **Security.** Both routes use `@not_viewer`, login, and the write resolve. Cross-org and
+  malformed IDs are uniform 404s. Viewers and read-only share holders see no button and no data.
+  Share-org writers with `permissions.write=True` may use the picker per Q1; residual risk is
+  recorded in plan §6.
+- [x] **Icon/subset.** Added the missing `.fa-magnifying-glass-plus::before` rule to
+  `fontawesome-subset.min.css`; both icon guards pass.
+
+Evidence: focused feature suite **16 passed**; tenant route + feature **31 passed**; UI/viewer/p2
+regression set **63 passed**; `make check` and `make check-ci` (**310 passed**) green. R11 probes
+cover cross-org scope removal, linked-row exclusion, viewer/read-only gates, idempotence,
+dispatch-once, event-once, metadata preservation, and the owner-org-viewer `is_owner` trap.
+
+---
 
 ## 2026-12-09 — **Undefined component-class remediation (52 classes)**
 

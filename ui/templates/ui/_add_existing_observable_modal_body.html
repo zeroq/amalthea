@@ -1,0 +1,31 @@
+<!-- Search and type filter for the "Add existing observable" modal -->
+<div>
+  <div>
+    <label for="add-existing-observable-q">Search</label>
+    <input type="search" name="q" id="add-existing-observable-q" autocomplete="off" autofocus
+      hx-get="{{ available_url }}"
+      hx-trigger="input changed delay:250ms, search"
+      hx-target="#add-existing-observable-results"
+      hx-include="#add-existing-observable-type" />
+  </div>
+
+  <div>
+    <label for="add-existing-observable-type">Type</label>
+    <select name="type" id="add-existing-observable-type"
+      hx-get="{{ available_url }}"
+      hx-trigger="change"
+      hx-target="#add-existing-observable-results"
+      hx-include="#add-existing-observable-q">
+      <option value="">All types</option>
+      {% for t in data_type_options %}
+      <option value="{{ t.name }}" {% if type == t.name %}selected{% endif %}>{{ t.name }}</option>
+      {% endfor %}
+    </select>
+  </div>
+
+  <div id="add-existing-observable-results">
+    {% include "ui/_add_existing_observable_results.html" %}
+  </div>
+
+  <input type="hidden" name="tab" value="observables" form="{{ form_id }}">
+</div>

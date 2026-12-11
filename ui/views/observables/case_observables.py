@@ -9,7 +9,8 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
 from django.http import Http404, HttpRequest, HttpResponse
-from django.views.decorators.http import require_POST
+from django.shortcuts import render
+from django.views.decorators.http import require_GET, require_POST
 from rest_framework.response import Response
 
 from cases.ledger import append_timeline_event
@@ -17,6 +18,8 @@ from cases.models import CaseObservable
 from cases.views import _observable_cross_case_guard, _set_observable_fields
 from identity.scoping import is_case_owner, resolve_case
 from observables.extractor import add_observable_with_status
+from observables.models import Observable
+from observables.picker import OBSERVABLE_PICKER_LIMIT, observable_picker_queryset
 
 from ..common import _case_detail_redirect, not_viewer
 
@@ -241,4 +244,106 @@ def case_observable_remove(
         )
 
     messages.success(request, "Artifact removed from case.")
+    return _case_detail_redirect(request, case.number)
+
+
+@not_viewer
+@login_required
+@require_GET
+def case_observable_available(request: HttpRequest, case_id: str) -> HttpResponse:
+    """HTMX partial: render the type-ahead results for the add-existing-observable modal.
+
+    GET. Reads ``q`` and ``type`` from the request, fetches ``OBSERVABLE_PICKER_LIMIT + 1``
+    candidates scoped to the case owner org, excluding those already linked to this case.
+    Materializes the result as a list and renders ``ui/_add_existing_observable_results.html``
+    with ``available_observables`` (first 20), ``has_more``, ``q``, ``type``, and
+    ``form_id="observable-add-existing-form"``.
+    """
+    case = resolve_case(request.user, case_id, write=True)
+    if case is None:
+        raise Http404()
+
+    q = request.GET.get("q", "").strip()
+    type_name = request.GET.get("type", "").strip()
+
+    rows = list(
+        observable_picker_queryset(case, query=q, type_name=type_name)[
+            : OBSERVABLE_PICKER_LIMIT + 1
+        ]
+    )
+    has_more = len(rows) > OBSERVABLE_PICKER_LIMIT
+    available_observables = rows[:OBSERVABLE_PICKER_LIMIT]
+
+    return render(
+        request,
+        "ui/_add_existing_observable_results.html",
+        {
+            "available_observables": available_observables,
+            "has_more": has_more,
+            "q": q,
+            "type": type_name,
+            "form_id": "observable-add-existing-form",
+        },
+    )
+
+
+@not_viewer
+@login_required
+@require_POST
+def case_observable_add_existing(request: HttpRequest, case_id: str) -> HttpResponse:
+    """POST: validate ``observable_id``, create the ``CaseObservable`` link, dispatch automation,
+    and redirect back to the case Observables tab.
+
+    Both ``@not_viewer`` and ``@login_required`` gate the route. ``resolve_case(..., write=True)``
+    ensures only case writers (owner-org and share-org with ``permissions.write=True``) may proceed.
+    The observable is fetched with ``select_related("data_type")`` for the link event payload.
+    Link creation and the ``artifact-linked`` timeline event are written in a single
+    ``transaction.atomic()`` block; ``dispatch_observable_linked`` fires inside that block.
+    A no-op re-post creates no link, no event, and dispatches nothing.
+    """
+    case = resolve_case(request.user, case_id, write=True)
+    if case is None:
+        raise Http404()
+
+    obs_id = request.POST.get("observable_id", "").strip()
+    if not obs_id:
+        messages.error(request, "No observable selected.")
+        return _case_detail_redirect(request, case.number)
+
+    # Parse observable_id as UUID; malformed → 404
+    try:
+        observable_id = uuid.UUID(obs_id)
+    except ValueError:
+        raise Http404() from None
+
+    # Fetch the observable scoped to the case's owner org; missing or cross-org → 404
+    try:
+        observable = Observable.objects.select_related("data_type").get(
+            pk=observable_id, owner_org_id=case.owner_org_id
+        )
+    except Observable.DoesNotExist:
+        raise Http404() from None
+
+    with transaction.atomic():
+        _link, link_created = CaseObservable.objects.get_or_create(
+            case=case,
+            observable=observable,
+            defaults={"added_by": request.user},
+        )
+
+        if link_created:
+            from automation.registry import dispatch_observable_linked
+
+            dispatch_observable_linked(observable, case.pk)
+            append_timeline_event(
+                case,
+                title=f"Artifact linked: {observable.data_type.name} {observable.data}",
+                kind="artifact-linked",
+                actor=request.user,
+                metadata={"observable_id": str(observable.id)},
+            )
+            messages.success(request, "Artifact linked to case.")
+        else:
+            messages.info(request, "Artifact already linked to this case.")
+
     return _case_detail_redirect(request, case.number)

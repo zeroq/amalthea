@@ -1,0 +1,24 @@
+<!-- Results list partial — rendered server-side initially and via HTMX type-ahead -->
+<p role="status" aria-live="polite">
+  {% if available_observables|length > 0 %}
+    Showing {{ available_observables|length }}{% if has_more %}+{% endif %} match{{ available_observables|pluralize }}
+  {% else %}
+    No matches. Close this dialog and use "+ New artifact" to create one instead.
+  {% endif %}
+</p>
+
+{% if available_observables|length > 0 %}
+<fieldset class="radio-group">
+  {% for obs in available_observables %}
+  <label class="radio-option">
+    <input type="radio" name="observable_id" value="{{ obs.id }}" form="{{ form_id }}" required>
+    <span class="badge">{{ obs.data_type.name }}</span>
+    <span class="mono break">{{ obs.data }}</span>
+  </label>
+  {% endfor %}
+</fieldset>
+
+{% if has_more %}
+<p class="dim">More matches available — refine your search.</p>
+{% endif %}
+{% endif %}

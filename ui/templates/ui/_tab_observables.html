@@ -9,6 +9,8 @@
   would leave `x` holding the *last* row's URL and every modal would post to that one row.
 {% endcomment %}
 {% url 'ui-case-observable-create' case.number as observable_create_url %}
+{% url 'ui-case-observable-available' case.number as observable_available_url %}
+{% url 'ui-case-observable-add-existing' case.number as observable_add_existing_url %}
 {% url 'ui-suggestions-bulk-accept' case.number as suggestions_bulk_accept_url %}
 {% url 'ui-suggestions-bulk-reject' case.number as suggestions_bulk_reject_url %}
 {% url 'ui-suggestions-bulk-ignore' case.number as suggestions_bulk_ignore_url %}
@@ -18,6 +20,11 @@
     <h2 id="h-obs">Artifacts <span class="count">{{ observables|length }}</span></h2>
     {% if observables_total is not None and observables_total > observables|length %}
       <span class="list-summary dim">Showing latest {{ observables|length }} of {{ observables_total }} artifacts</span>
+    {% endif %}
+    {% if can_write %}
+    <button type="button" class="btn btn-sm" data-modal-open="observable-add-existing-modal">
+      <i class="fa-solid fa-magnifying-glass-plus" aria-hidden="true"></i> Add existing
+    </button>
     {% endif %}
     {% if can_mutate %}
     <button type="button" class="btn btn-sm" data-modal-open="observable-create-modal">
@@ -140,7 +147,7 @@
       <div class="suggestions-section">
         <h3 class="section-title">Proposed <span class="count">{{ suggestions_proposed|length }}</span></h3>
         <div class="table-wrap">
-          <table class="data-table data-table-tight">
+          <table class="data-table data-table-tight suggestions-table suggestions-table--selectable">
             <caption class="sr-only">Proposed suggested observables</caption>
             <thead>
               <tr>
@@ -149,7 +156,7 @@
                 <th scope="col">Value</th>
                 <th scope="col">Provenance</th>
                 <th scope="col">Enrichment</th>
-                {% if can_mutate %}<th scope="col">Actions</th>{% endif %}
+                {% if can_mutate %}<th scope="col" class="suggestion-actions-cell">Actions</th>{% endif %}
               </tr>
             </thead>
             <tbody>
@@ -219,7 +226,7 @@
         </summary>
         <div class="collapsible-panel">
           <div class="table-wrap">
-            <table class="data-table data-table-tight">
+            <table class="data-table data-table-tight suggestions-table suggestions-table--review">
               <caption class="sr-only">Accepted suggested observables</caption>
               <thead>
                 <tr>
@@ -276,7 +283,7 @@
         </summary>
         <div class="collapsible-panel">
           <div class="table-wrap">
-            <table class="data-table data-table-tight">
+            <table class="data-table data-table-tight suggestions-table suggestions-table--review">
               <caption class="sr-only">Rejected suggested observables</caption>
               <thead>
                 <tr>
@@ -321,7 +328,7 @@
         </summary>
         <div class="collapsible-panel">
           <div class="table-wrap">
-            <table class="data-table data-table-tight">
+            <table class="data-table data-table-tight suggestions-table suggestions-table--review">
               <caption class="sr-only">Ignored suggested observables</caption>
               <thead>
                 <tr>
@@ -367,7 +374,7 @@
         <div class="collapsible-panel">
           <p class="dim mb-md">These suggestions matched aggressive filtering rules but are shown for visibility. Accept to override the filter.</p>
           <div class="table-wrap">
-            <table class="data-table data-table-tight">
+            <table class="data-table data-table-tight suggestions-table suggestions-table--selectable">
               <caption class="sr-only">Filtered out suggested observables</caption>
               <thead>
                 <tr>
@@ -376,7 +383,7 @@
                   <th scope="col">Value</th>
                   <th scope="col">Provenance</th>
                   <th scope="col">Filter reason</th>
-                  {% if can_mutate %}<th scope="col">Actions</th>{% endif %}
+                  {% if can_mutate %}<th scope="col" class="suggestion-actions-cell">Actions</th>{% endif %}
                 </tr>
               </thead>
               <tbody>
@@ -451,6 +458,10 @@
 
 {% if can_mutate %}
 {% include "ui/_modal.html" with modal_id="observable-create-modal" form_id="observable-create-form" body_template="ui/_observable_form_modal_body.html" title="New artifact" confirm_text="Add artifact" form_action=observable_create_url size="lg" %}
+
+{% if can_write %}
+{% include "ui/_modal.html" with modal_id="observable-add-existing-modal" form_id="observable-add-existing-form" body_template="ui/_add_existing_observable_modal_body.html" title="Add existing artifact" confirm_text="Add selected" form_action=observable_add_existing_url size="lg" available_url=observable_available_url %}
+{% endif %}
 
 {% comment %}
   Per-row edit + remove modals. The `{% url … as %}` pair is INSIDE the loop so each row's modal

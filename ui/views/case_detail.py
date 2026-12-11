@@ -42,6 +42,7 @@ from identity.scoping import (
 )
 from mcp_server.models import McpActionProposal
 from observables.models import ObservableType, RejectedObservable
+from observables.picker import OBSERVABLE_PICKER_LIMIT, observable_picker_queryset
 from ui.case_custom_fields import case_custom_field_rows
 from ui.pagination import PICKER_PAGE_SIZE
 
@@ -339,6 +340,19 @@ def case_detail(request: HttpRequest, case_id: str) -> HttpResponse:
             status="pending",
         ).count()
 
+    # Observables "Add existing" picker: available to all case writers (Q1). Do not use
+    # `is_owner` alone here: it is true for an owner-org viewer, who must not see the catalog.
+    # `resolve_case(write=True)` applies the viewer deny before the owner-org branch.
+    can_write = resolve_case(request.user, case_id, write=True) is not None
+    available_observables = None
+    has_more = False
+    if can_write:
+        rows = list(
+            observable_picker_queryset(case, query="", type_name="")[: OBSERVABLE_PICKER_LIMIT + 1]
+        )
+        has_more = len(rows) > OBSERVABLE_PICKER_LIMIT
+        available_observables = rows[:OBSERVABLE_PICKER_LIMIT]
+
     return render(
         request,
         "ui/case_detail.html",
@@ -455,6 +469,9 @@ def case_detail(request: HttpRequest, case_id: str) -> HttpResponse:
             suggestions_filtered=suggestions_filtered,
             suggestions_filtered_total=suggestions_filtered_total,
             proposals_pending=proposals_pending,
+            can_write=can_write,
+            available_observables=available_observables,
+            has_more=has_more,
         ),
     )
 
