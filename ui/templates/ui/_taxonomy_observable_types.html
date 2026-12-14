@@ -1,0 +1,79 @@
+{% load ui_tags %}
+        <section class="card" aria-labelledby="h-observable-types">
+      <div class="page-row">
+        <h2 id="h-observable-types">Observable Types</h2>
+        {% if can_manage_taxonomy %}
+        <button type="button" class="btn btn-sm" data-modal-open="observable-type-create-modal">
+          <i class="fa-solid fa-plus" aria-hidden="true"></i> Add type
+        </button>
+        {% endif %}
+      </div>
+      {% if observable_types %}
+      <div class="table-wrap">
+      <table class="data-table">
+        <caption class="sr-only">Observable types</caption>
+        <thead>
+          <tr><th scope="col">Name</th><th scope="col">Case Sensitive</th><th scope="col">Attachment</th><th scope="col"><span class="sr-only">Actions</span></th></tr>
+        </thead>
+        <tbody>
+          {% for t in observable_types %}
+          <tr>
+            <td class="mono">{{ t.name }}</td>
+            <td>{{ t.is_case_sensitive|yesno:"Yes,No" }}</td>
+            <td>{{ t.is_attachment|yesno:"Yes,No" }}</td>
+            <td>
+              {% if can_manage_taxonomy %}
+              {% with modal_id="observable-type-edit-"|concat:t.id form_id="observable-type-edit-form-"|concat:t.id %}
+              {% url 'ui-taxonomy-observable-type-edit' t.id as edit_url %}
+              <button type="button" class="icon-link" data-modal-open="{{ modal_id }}" aria-label="Edit observable type {{ t.name }}"><i class="fa-regular fa-pen-to-square" aria-hidden="true"></i></button>
+              {% endwith %}
+              {% if t.observable_count %}
+              <button type="button" class="icon-link icon-link-err" disabled title="In use by {{ t.observable_count }} observable{{ t.observable_count|pluralize }}" aria-label="Cannot delete observable type {{ t.name }}: in use by {{ t.observable_count }} observable{{ t.observable_count|pluralize }}"><i class="fa-regular fa-trash-can" aria-hidden="true"></i></button>
+              {% else %}
+              {% with modal_id="observable-type-delete-"|concat:t.id %}
+              {% url 'ui-taxonomy-observable-type-delete' t.id as delete_url %}
+              <button type="button" class="icon-link icon-link-err" data-modal-open="{{ modal_id }}" aria-label="Delete observable type {{ t.name }}"><i class="fa-regular fa-trash-can" aria-hidden="true"></i></button>
+              {% endwith %}
+              {% endif %}
+              {% else %}
+              <span class="dim">—</span>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      </div>
+      {% for t in observable_types %}
+        {% if can_manage_taxonomy %}
+        {% with modal_id="observable-type-edit-"|concat:t.id form_id="observable-type-edit-form-"|concat:t.id %}
+        {% url 'ui-taxonomy-observable-type-edit' t.id as edit_url %}
+        {% if form_state.modal_id == modal_id %}
+        {% include "ui/_modal.html" with modal_id=modal_id form_id=form_id body_template="ui/_taxonomy_observable_type_form.html" title="Edit observable type" confirm_text="Save" form_action=edit_url form_hx_post=edit_url form_hx_target="#"|add:modal_id|add:"-body" obj=t is_edit=True form_values=form_state.values errors=form_state.errors size="md" %}
+        {% else %}
+        {% include "ui/_modal.html" with modal_id=modal_id form_id=form_id body_template="ui/_taxonomy_observable_type_form.html" title="Edit observable type" confirm_text="Save" form_action=edit_url form_hx_post=edit_url form_hx_target="#"|add:modal_id|add:"-body" obj=t is_edit=True size="md" %}
+        {% endif %}
+        {% endwith %}
+        {% if not t.observable_count %}
+        {% with modal_id="observable-type-delete-"|concat:t.id %}
+        {% url 'ui-taxonomy-observable-type-delete' t.id as delete_url %}
+        {% include "ui/_modal.html" with modal_id=modal_id title="Delete observable type?" body_template="ui/_taxonomy_delete_body.html" confirm_text="Delete" confirm_class="btn-err" cancel_text="Cancel" form_action=delete_url size="sm" modal_static=True entity_label="observable type" identifier=t.name usage_count=0 %}
+        {% endwith %}
+        {% endif %}
+        {% endif %}
+      {% endfor %}
+      {% else %}
+      <p class="empty">No observable types defined.</p>
+      {% endif %}
+
+      {% if can_manage_taxonomy %}
+      {% url 'ui-taxonomy-observable-type-create' as create_url %}
+      {% with modal_id="observable-type-create-modal" form_id="observable-type-create-form" %}
+      {% if form_state.modal_id == modal_id %}
+      {% include "ui/_modal.html" with modal_id=modal_id form_id=form_id body_template="ui/_taxonomy_observable_type_form.html" title="New observable type" confirm_text="Create" form_action=create_url form_hx_post=create_url form_hx_target="#"|add:modal_id|add:"-body" is_edit=False form_values=form_state.values errors=form_state.errors size="md" %}
+      {% else %}
+      {% include "ui/_modal.html" with modal_id=modal_id form_id=form_id body_template="ui/_taxonomy_observable_type_form.html" title="New observable type" confirm_text="Create" form_action=create_url form_hx_post=create_url form_hx_target="#"|add:modal_id|add:"-body" is_edit=False size="md" %}
+      {% endif %}
+      {% endwith %}
+      {% endif %}
+    </section>
