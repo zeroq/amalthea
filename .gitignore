@@ -14,6 +14,13 @@ venv/
 .coverage
 htmlcov/
 
+
+# --- Local Agent Tooling ---
+.claude/
+CLAUDE.md
+opencode.json
+.gitnexus/
+
 # Secrets — never commit
 .env
 .env.*
